@@ -2,10 +2,6 @@
 export type { EventCallback, IEventBus } from '@rangechow/game-events';
 export type { ProtocolMessage, ProtocolType, IProtocolCodec, MessageProtocolOptions } from '@rangechow/protocol';
 
-// ─── 从共享协议包 re-export（迁移中） ───────────────────────
-// TODO: 在共享包发布后，取消注释并删除本地的重复定义
-// export * from '@rangechow/game-protocol';
-
 // ─── 连接状态（network 特有） ──────────────────────────────
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
 
@@ -40,7 +36,7 @@ export interface NetworkEvents {
   // 消息事件
   'message': (data: any) => void;
   'message-sent': (data: any) => void;
-  'raw-message': (data: ArrayBuffer) => void;
+  'raw-message': (data: string | ArrayBuffer) => void;
   // 协议事件
   'protocol-changed': (protocol: string) => void;
   'protocol-error': (error: Error) => void;

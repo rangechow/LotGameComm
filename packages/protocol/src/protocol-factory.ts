@@ -1,7 +1,6 @@
 import { MessageProtocol, MessageProtocolOptions } from './message-protocol.js';
 import { JsonProtocol, JsonProtocolOptions } from './json-protocol.js';
 import { TextProtocol, TextProtocolOptions } from './text-protocol.js';
-import { ProtobufProtocol, ProtobufProtocolOptions } from './protobuf-protocol.js';
 import { IEventBus } from '@rangechow/game-events';
 import { ProtocolType, ProtocolEvents } from './types.js';
 
@@ -15,7 +14,7 @@ export interface ProtocolFactoryOptions {
 
 export interface ProtocolConfiguration {
   type: ProtocolType;
-  options?: MessageProtocolOptions | JsonProtocolOptions | TextProtocolOptions | ProtobufProtocolOptions;
+  options?: MessageProtocolOptions | JsonProtocolOptions | TextProtocolOptions;
 }
 
 /**
@@ -68,7 +67,7 @@ export class ProtocolFactory {
       case 'text':
         return new TextProtocol(options as TextProtocolOptions, eventBus);
       case 'protobuf':
-        return new ProtobufProtocol(options as ProtobufProtocolOptions, eventBus);
+        throw new Error('Protobuf 协议不再由 ProtocolFactory 提供，请使用 @rangechow/game-protocol 的 GameProtocolCodec');
       default:
         throw new Error(`不支持的协议类型: ${type}`);
     }
@@ -77,31 +76,9 @@ export class ProtocolFactory {
   autoSelectProtocol(message: any, availableProtocols: ProtocolType[] = ['json', 'text']): ProtocolType {
     if (typeof message === 'string') return 'text';
     if (typeof message === 'object' && message !== null) {
-      if (this.containsBinaryData(message) && availableProtocols.includes('protobuf')) {
-        return 'protobuf';
-      }
       return 'json';
     }
     return 'json';
-  }
-
-  private containsBinaryData(obj: any, visited = new WeakSet()): boolean {
-    if (obj === null || obj === undefined) return false;
-    if (typeof obj !== 'object') return false;
-    if (visited.has(obj)) return false;
-    visited.add(obj);
-
-    if (obj instanceof ArrayBuffer || obj instanceof Uint8Array) return true;
-
-    if (Array.isArray(obj)) {
-      return obj.some(item => typeof item === 'object' && item !== null && this.containsBinaryData(item, visited));
-    }
-    if (typeof obj === 'object') {
-      for (const key of Object.keys(obj)) {
-        if (this.containsBinaryData(obj[key], visited)) return true;
-      }
-    }
-    return false;
   }
 
   createDefaultProtocol(): MessageProtocol {
@@ -134,6 +111,6 @@ export class ProtocolFactory {
   }
 
   getAvailableProtocols(): ProtocolType[] {
-    return (['json', 'text', 'protobuf'] as ProtocolType[]).filter(p => this.isProtocolAvailable(p));
+    return ['json', 'text'] as ProtocolType[];
   }
 }

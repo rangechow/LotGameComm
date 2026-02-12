@@ -22,7 +22,15 @@
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
+  "dependencies": {
+    "protobufjs": "^8.0.0"
+  },
+  "peerDependencies": {
+    "@rangechow/protocol": "workspace:*",
+    "@rangechow/game-events": "workspace:*"
+  },
   "devDependencies": {
+    "@types/node": "^20.0.0",
     "typescript": "^5.0.0"
   }
 }

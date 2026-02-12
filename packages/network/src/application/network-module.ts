@@ -230,14 +230,12 @@ export class NetworkModule {
   }
 
   private handleIncomingMessage(rawData: string | ArrayBuffer): void {
-    // Emit raw-message for binary data so consumers can handle custom binary protocols
-    if (rawData instanceof ArrayBuffer) {
-      this.eventBus.emit('raw-message', rawData);
-      return;
-    }
     const parsed = this.codec.receiveAndDeserialize(rawData);
     if (parsed) {
       this.eventBus.emit('message', parsed);
+    } else {
+      // Codec could not decode, emit raw-message as fallback
+      this.eventBus.emit('raw-message', rawData);
     }
   }
 

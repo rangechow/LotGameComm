@@ -1,5 +1,5 @@
 syntax = "proto3";
-package gamemsg;
+package netdemomsg;
 
 message ClickCoordinateRequest {
   int32 x = 1;

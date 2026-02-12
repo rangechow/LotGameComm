@@ -7,7 +7,60 @@ Shared packages for game development (client and server).
 - `@rangechow/game-protocol` - Network protocol type definitions
 - `@rangechow/game-events` - Event system with type-safe EventEmitter
 
-## Usage
+## Game Protocol
+
+### Proto Directory Structure
+
+The proto files are organized hierarchically under `packages/game-protocol/proto/`:
+
+```
+proto/
+├── apps/
+│   └── {gameId}/              # Game-specific directory (e.g., netdemo)
+│       ├── client-server/     # Proto for client-server communication
+│       │   └── messages.proto
+│       └── internal/          # Proto for server internal communication
+│           └── messages.proto
+└── README.md                  # This README
+
+```
+
+### Package Naming Convention
+
+Proto package names follow the pattern: `{gameId}msg`
+
+- `netdemo` game → package name: `netdemomsg`
+- `mygame` game → package name: `mygamemsg`
+
+### Using ProtoRegistry
+
+```typescript
+import { initializeProtoRegistry, getProtoRegistry, encodeProto, decodeProto } from '@rangechow/game-protocol';
+
+// Initialize with your game config
+initializeProtoRegistry({ gameId: 'netdemo' });
+
+// Get proto definition
+const registry = getProtoRegistry();
+const proto = registry.getProto('ClickCoordinateRequest', 'client-server');
+
+// Encode/decode messages
+const input = { x: 100, y: 200 };
+const encoded = proto.MessageType.encode(proto.MessageType.create(input)).finish();
+const decoded = proto.MessageType.decode(encoded);
+```
+
+### Configuration
+
+Game ID can be configured via:
+
+1. **Explicit config**: Pass `{ gameId: 'mygame' }` to `initializeProtoRegistry()`
+2. **Environment variable**: Set `GAME_ID` environment variable
+3. **Default value**: Falls back to `DEFAULT_GAME_ID` (currently `netdemo`)
+
+### Cross-Category References
+
+Server internal proto can reference client-server proto messages. This allows internal messages to reuse common data structures defined in the client-server proto.
 
 ### Install from GitHub Packages
 

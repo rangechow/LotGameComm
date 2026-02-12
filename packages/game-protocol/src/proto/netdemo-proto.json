@@ -1,0 +1,28 @@
+{
+  "nested": {
+    "netdemomsg": {
+      "nested": {
+        "ClickCoordinateRequest": {
+          "fields": {
+            "x": {
+              "type": "int32",
+              "id": 1
+            },
+            "y": {
+              "type": "int32",
+              "id": 2
+            }
+          }
+        },
+        "ClickCoordinateResponse": {
+          "fields": {
+            "ret": {
+              "type": "int32",
+              "id": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}
