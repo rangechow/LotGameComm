@@ -138,20 +138,36 @@ export class NetworkModule {
   // ─── 消息发送 ──────────────────────────────────────────────
 
   /**
-   * 发送消息
+   * 发送 protobuf 消息
+   *
+   * @param message - 通过 protobuf.Type.create() 创建的 Message 实例
+   *
+   * @example
+   * ```ts
+   * const MsgType = getMessageType('ClickCoordinateRequest');
+   * const msg = MsgType.create();
+   * msg.x = 100;
+   * msg.y = 200;
+   * networkModule.sendMessage(msg);
+   * ```
    */
-  sendMessage(type: string, data: any): boolean {
+  sendMessage(message: any): boolean {
     if (!this.transport) {
       console.warn('[NetworkModule] 无法发送消息: 未连接');
       return false;
     }
 
-    const message: ProtocolMessage = { type, data };
-    const serialized = this.codec.serializeAndEmit(message);
+    if (!message || !message.$type || !message.$type.name) {
+      console.warn('[NetworkModule] 无法发送消息: message 缺少 $type 信息，请使用 Type.create() 创建消息');
+      return false;
+    }
+
+    const protocolMessage: ProtocolMessage = { type: message.$type.name, data: message };
+    const serialized = this.codec.serializeAndEmit(protocolMessage);
     if (serialized !== null) {
       const sent = this.transport.send(serialized);
       if (sent) {
-        this.eventBus.emit('message-sent', message);
+        this.eventBus.emit('message-sent', protocolMessage);
       }
       return sent;
     }
@@ -159,11 +175,22 @@ export class NetworkModule {
   }
 
   /**
-   * 发送坐标消息
+   * 发送已编码的 pb body bytes（跳过 pb encode/decode）
+   *
+   * 传入 msgType 和已编码的 protobuf body，由 codec 封装协议帧头后发送。
+   * 用于 gateway 跨协议转发场景，避免不必要的 pb 序列化/反序列化。
+   *
+   * @param msgType - 消息类型 ID
+   * @param pbBytes - 已编码的 protobuf body bytes
    */
-  sendCoordinates(x: number, y: number, additionalData?: any): boolean {
-    const message = this.codec.createCoordinateMessage(x, y, additionalData);
-    return this.sendMessage(message.type, message.data);
+  sendBytes(msgType: number, pbBytes: Uint8Array): boolean {
+    if (!this.transport) {
+      console.warn('[NetworkModule] 无法发送数据: 未连接');
+      return false;
+    }
+
+    const serialized = this.codec.serializeBytes(msgType, pbBytes);
+    return this.transport.send(serialized);
   }
 
   /**

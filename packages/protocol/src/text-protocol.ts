@@ -219,6 +219,10 @@ export class TextProtocol extends MessageProtocol {
     return value;
   }
 
+  serializeBytes(_msgType: number, _pbBytes: Uint8Array): string | ArrayBuffer {
+    throw new Error('[TextProtocol] serializeBytes is not supported for text protocol');
+  }
+
   createSimpleCoordinateText(x: number, y: number): string {
     return this.serialize({
       type: 'click',

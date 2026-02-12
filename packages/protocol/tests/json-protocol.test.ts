@@ -226,41 +226,6 @@ describe('JsonProtocol', () => {
     });
   });
 
-  describe('coordinate messages', () => {
-    test('should create coordinate message', () => {
-      const message = jsonProtocol.createCoordinateMessage(250, 400, {
-        screenWidth: 1920,
-        screenHeight: 1080
-      });
-
-      expect(message.type).toBe('click_coordinates');
-      expect(message.data.x).toBe(250);
-      expect(message.data.y).toBe(400);
-      expect(message.data.screenWidth).toBe(1920);
-      expect(message.data.screenHeight).toBe(1080);
-      expect(typeof message.data.timestamp).toBe('number');
-    });
-
-    test('should extract coordinates from coordinate message', () => {
-      const message = jsonProtocol.createCoordinateMessage(320, 480);
-      const coordinates = jsonProtocol.extractCoordinates(message);
-
-      expect(coordinates).not.toBeNull();
-      expect(coordinates!.x).toBe(320);
-      expect(coordinates!.y).toBe(480);
-    });
-
-    test('should return null when extracting coordinates from non-coordinate message', () => {
-      const message: ProtocolMessage = {
-        type: 'other_message',
-        data: { x: 100, y: 200 }
-      };
-
-      const coordinates = jsonProtocol.extractCoordinates(message);
-      expect(coordinates).toBeNull();
-    });
-  });
-
   describe('configuration methods', () => {
     test('should update prettify setting', () => {
       jsonProtocol.setPrettify(true);

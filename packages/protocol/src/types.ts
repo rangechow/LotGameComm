@@ -25,7 +25,7 @@ export interface IProtocolCodec {
   serializeAndEmit(message: ProtocolMessage): string | ArrayBuffer | null;
   receiveAndDeserialize(data: string | ArrayBuffer): ProtocolMessage | null;
   getFormat(): ProtocolType;
-  createCoordinateMessage(x: number, y: number, additionalData?: any): ProtocolMessage;
+  serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer;
   destroy(): void;
 }
 

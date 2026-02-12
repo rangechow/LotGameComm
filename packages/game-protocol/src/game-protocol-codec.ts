@@ -26,15 +26,27 @@ export class GameProtocolCodec implements IProtocolCodec {
   // ─── Core codec operations ────────────────────────────────
 
   serialize(message: ProtocolMessage): ArrayBuffer {
-    const binding = getBinding(message.type);
+    // If data is a protobuf.Message instance (has $type), use its type name and encode directly
+    const data = message.data;
+    const isProtoMessage = data && data.$type && data.$type.name;
+
+    const messageName = isProtoMessage ? data.$type.name : message.type;
+    const binding = getBinding(messageName);
     if (!binding) {
-      throw new Error(`[GameProtocolCodec] No binding found for message type: ${message.type}`);
+      throw new Error(`[GameProtocolCodec] No binding found for message type: ${messageName}`);
     }
 
-    const msg = binding.messageType.create(message.data || {});
-    const pbBytes = binding.messageType.encode(msg).finish();
-    const frame = encodeWsFrame(binding.msgType, pbBytes);
+    let pbBytes: Uint8Array;
+    if (isProtoMessage) {
+      // Already a protobuf Message instance, encode directly
+      pbBytes = binding.messageType.encode(data).finish();
+    } else {
+      // Plain object, create message first then encode
+      const msg = binding.messageType.create(data || {});
+      pbBytes = binding.messageType.encode(msg).finish();
+    }
 
+    const frame = encodeWsFrame(binding.msgType, pbBytes);
     return frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer;
   }
 
@@ -111,13 +123,11 @@ export class GameProtocolCodec implements IProtocolCodec {
     return 'protobuf';
   }
 
-  // ─── Convenience factory ──────────────────────────────────
+  // ─── Raw body framing ────────────────────────────────────
 
-  createCoordinateMessage(x: number, y: number, additionalData?: any): ProtocolMessage {
-    return {
-      type: 'ClickCoordinateRequest',
-      data: { x, y, ...additionalData },
-    };
+  serializeBytes(msgType: number, pbBytes: Uint8Array): ArrayBuffer {
+    const frame = encodeWsFrame(msgType, pbBytes);
+    return frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer;
   }
 
   // ─── Lifecycle ────────────────────────────────────────────

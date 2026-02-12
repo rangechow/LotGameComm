@@ -221,6 +221,10 @@ export class JsonProtocol extends MessageProtocol {
     return message;
   }
 
+  serializeBytes(_msgType: number, _pbBytes: Uint8Array): string | ArrayBuffer {
+    throw new Error('[JsonProtocol] serializeBytes is not supported for JSON protocol');
+  }
+
   getJsonOptions(): JsonProtocolOptions {
     return {
       ...this.options,

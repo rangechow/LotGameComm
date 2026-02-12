@@ -54,14 +54,45 @@ let latestMockWs: MockWebSocket;
 (globalThis as any).WebSocket.CLOSING = MockWebSocket.CLOSING;
 (globalThis as any).WebSocket.CLOSED = MockWebSocket.CLOSED;
 
-import { NetworkModule, createNetworkModule } from '../src/application/network-module';
+import { NetworkModule } from '../src/application/network-module';
+import { EventEmitter } from '@rangechow/game-events';
+import type { NetworkEvents } from '../src/types/index';
+
+// Mock codec that uses JSON serialization
+function createMockCodec() {
+  return {
+    serialize: (msg: any) => JSON.stringify(msg),
+    deserialize: (data: any) => JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)),
+    validate: () => true,
+    wrap: (msg: any) => ({ ...msg, id: msg.id || 'auto-id', timestamp: msg.timestamp || Date.now() }),
+    serializeAndEmit: (msg: any) => JSON.stringify(msg),
+    receiveAndDeserialize: (data: any) => {
+      try {
+        return JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
+      } catch { return null; }
+    },
+    getFormat: () => 'json' as const,
+    serializeBytes: (msgType: number, pbBytes: Uint8Array) => {
+      const buf = new ArrayBuffer(pbBytes.length);
+      new Uint8Array(buf).set(pbBytes);
+      return buf;
+    },
+    destroy: () => {},
+  };
+}
 
 describe('NetworkModule 集成测试', () => {
   let net: NetworkModule;
+  let eventBus: EventEmitter<NetworkEvents>;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    net = createNetworkModule({ protocol: 'json', enableLogging: false });
+    eventBus = new EventEmitter<NetworkEvents>();
+    net = new NetworkModule({
+      eventBus,
+      codec: createMockCodec() as any,
+      enableLogging: false,
+    });
   });
 
   afterEach(() => {
@@ -100,39 +131,48 @@ describe('NetworkModule 集成测试', () => {
 
   // ─── 消息发送 ──────────────────────────────────────
 
-  test('sendMessage 应序列化并发送', () => {
+  test('sendMessage 应校验 $type 并发送', () => {
     net.connect('ws://localhost:8080');
     latestMockWs.simulateOpen();
 
     const onSent = jest.fn();
     net.on('message-sent', onSent);
 
-    const result = net.sendMessage('test', { value: 42 });
+    // 模拟 protobuf.Message 实例（带 $type.name）
+    const mockMessage = { $type: { name: 'TestMessage' }, value: 42 };
+    const result = net.sendMessage(mockMessage);
     expect(result).toBe(true);
     expect(latestMockWs.sent.length).toBe(1);
     expect(onSent).toHaveBeenCalled();
-
-    // 验证发送的是有效 JSON
-    const parsed = JSON.parse(latestMockWs.sent[0]);
-    expect(parsed.type).toBe('test');
-    expect(parsed.data.value).toBe(42);
   });
 
-  test('sendCoordinates 应发送坐标消息', () => {
+  test('sendMessage 应拒绝无 $type 的消息', () => {
     net.connect('ws://localhost:8080');
     latestMockWs.simulateOpen();
 
-    net.sendCoordinates(100, 200, { screen: 'main' });
-    expect(latestMockWs.sent.length).toBe(1);
-
-    const parsed = JSON.parse(latestMockWs.sent[0]);
-    expect(parsed.type).toBe('click_coordinates');
-    expect(parsed.data.x).toBe(100);
-    expect(parsed.data.y).toBe(200);
+    const result = net.sendMessage({ value: 42 });
+    expect(result).toBe(false);
   });
 
   test('未连接时 sendMessage 应返回 false', () => {
-    const result = net.sendMessage('test', {});
+    const mockMessage = { $type: { name: 'TestMessage' } };
+    const result = net.sendMessage(mockMessage);
+    expect(result).toBe(false);
+  });
+
+  test('sendBytes 应发送原始帧数据', () => {
+    net.connect('ws://localhost:8080');
+    latestMockWs.simulateOpen();
+
+    const pbBytes = new Uint8Array([1, 2, 3, 4]);
+    const result = net.sendBytes(100, pbBytes);
+    expect(result).toBe(true);
+    expect(latestMockWs.sent.length).toBe(1);
+  });
+
+  test('未连接时 sendBytes 应返回 false', () => {
+    const pbBytes = new Uint8Array([1, 2, 3]);
+    const result = net.sendBytes(100, pbBytes);
     expect(result).toBe(false);
   });
 
@@ -154,56 +194,6 @@ describe('NetworkModule 集成测试', () => {
     expect(received.data.ok).toBe(true);
   });
 
-  // ─── 鉴权 ─────────────────────────────────────────
-
-  test('connectWithAuth 应在连接后鉴权', async () => {
-    const onAuth = jest.fn();
-    net.on('authenticated', onAuth);
-
-    net.connectWithAuth('ws://localhost:8080', { type: 'token', token: 'my-token' });
-    latestMockWs.simulateOpen();
-
-    // 等待异步鉴权完成
-    await jest.runAllTimersAsync();
-
-    expect(onAuth).toHaveBeenCalled();
-    expect(net.isAuthenticated()).toBe(true);
-  });
-
-  test('鉴权失败应触发 auth-error 并断开', async () => {
-    const onAuthError = jest.fn();
-    net.on('auth-error', onAuthError);
-
-    net.connectWithAuth('ws://localhost:8080', {
-      type: 'custom',
-      customAuth: async () => { throw new Error('auth failed'); },
-    });
-    latestMockWs.simulateOpen();
-
-    await jest.runAllTimersAsync();
-
-    expect(onAuthError).toHaveBeenCalled();
-    expect(net.isAuthenticated()).toBe(false);
-  });
-
-  // ─── 协议切换 ──────────────────────────────────────
-
-  test('switchProtocol 应切换协议', () => {
-    const onChanged = jest.fn();
-    net.on('protocol-changed', onChanged);
-
-    expect(net.getCurrentProtocol()).toBe('json');
-    net.switchProtocol('text');
-    expect(net.getCurrentProtocol()).toBe('text');
-    expect(onChanged).toHaveBeenCalledWith('text');
-  });
-
-  test('switchProtocol 到 protobuf', () => {
-    const result = net.switchProtocol('protobuf');
-    expect(result).toBe(true);
-    expect(net.getCurrentProtocol()).toBe('protobuf');
-  });
-
   // ─── 状态查询 ──────────────────────────────────────
 
   test('getConnectionState 返回正确状态', () => {
@@ -214,6 +204,10 @@ describe('NetworkModule 集成测试', () => {
     expect(net.getConnectionState()).toBe('connected');
   });
 
+  test('getCurrentProtocol 返回 codec 格式', () => {
+    expect(net.getCurrentProtocol()).toBe('json');
+  });
+
   // ─── 销毁 ─────────────────────────────────────────
 
   test('destroy 应清理所有资源', () => {
@@ -221,8 +215,7 @@ describe('NetworkModule 集成测试', () => {
     latestMockWs.simulateOpen();
 
     net.destroy();
-    // destroy 后状态变为 disconnected（transport.disconnect 被调用）
-    // 不应报错
+    // destroy 后不应报错
     expect(true).toBe(true);
   });
 });

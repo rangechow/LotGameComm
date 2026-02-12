@@ -117,35 +117,9 @@ export abstract class MessageProtocol {
   }
 
   /**
-   * 创建坐标消息
+   * 序列化已编码的 pb body bytes（由子类实现帧封装）
    */
-  createCoordinateMessage(x: number, y: number, additionalData?: any): ProtocolMessage {
-    return {
-      type: 'click_coordinates',
-      data: {
-        x,
-        y,
-        timestamp: Date.now(),
-        ...additionalData
-      }
-    };
-  }
-
-  /**
-   * 从坐标消息中提取坐标
-   */
-  extractCoordinates(message: ProtocolMessage): { x: number; y: number } | null {
-    if (message.type !== 'click_coordinates') {
-      return null;
-    }
-
-    const data = message.data;
-    if (!data || typeof data.x !== 'number' || typeof data.y !== 'number') {
-      return null;
-    }
-
-    return { x: data.x, y: data.y };
-  }
+  abstract serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer;
 
   /**
    * 销毁资源

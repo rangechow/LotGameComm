@@ -244,6 +244,18 @@ function wsMsgTypeKeyToMessageName(key: string): string | null {
 }
 
 /**
+ * Get protobuf Type by message name
+ * Convenience wrapper for developers to create message instances
+ */
+export function getMessageType(messageName: string): protobuf.Type {
+  const binding = state.bindings.get(messageName);
+  if (!binding) {
+    throw new Error(`No binding found for message "${messageName}". Please initialize protocol registry first.`);
+  }
+  return binding.messageType;
+}
+
+/**
  * Get binding by message name
  */
 export function getBinding(messageName: string): MessageBinding | undefined {
