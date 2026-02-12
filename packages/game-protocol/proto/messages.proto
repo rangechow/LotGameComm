@@ -1,0 +1,11 @@
+syntax = "proto3";
+package gamemsg;
+
+message ClickCoordinateRequest {
+  int32 x = 1;
+  int32 y = 2;
+}
+
+message ClickCoordinateResponse {
+  int32 ret = 1;
+}

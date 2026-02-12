@@ -1,0 +1,18 @@
+{
+  "name": "game-shared",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm --filter @rangechow/game-events build && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && pnpm --filter @rangechow/auth build && pnpm --filter @rangechow/network build",
+    "build:protocol": "pnpm --filter @rangechow/protocol build",
+    "build:game-protocol": "pnpm --filter @rangechow/game-protocol build",
+    "build:network": "pnpm --filter @rangechow/network build",
+    "build:auth": "pnpm --filter @rangechow/auth build",
+    "build:all": "pnpm -r build",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "tsc-alias": "^1.8.16",
+    "typescript": "^5.0.0"
+  }
+}

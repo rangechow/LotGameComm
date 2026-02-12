@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/game-events" },
+    { "path": "./packages/protocol" },
+    { "path": "./packages/network" }
+  ]
+}
