@@ -13,4 +13,4 @@ export { ProtocolFactory } from './protocol-factory.js';
 export type { ProtocolFactoryOptions, ProtocolConfiguration } from './protocol-factory.js';
 
 // 类型
-export type { ProtocolType, IProtocolCodec, ProtocolEvents } from './types.js';
+export type { ProtocolType, IProtocolCodec, ProtocolEvents, IProtocolFactory } from './types.js';

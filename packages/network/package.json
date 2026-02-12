@@ -20,7 +20,9 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@rangechow/game-events": "workspace:*",
+    "@rangechow/game-events": "workspace:*"
+  },
+  "peerDependencies": {
     "@rangechow/protocol": "workspace:*"
   },
   "publishConfig": {

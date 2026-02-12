@@ -1,6 +1,8 @@
 // ─── 协议类型 ──────────────────────────────────────────────
 export type ProtocolType = 'json' | 'text' | 'protobuf';
 
+import type { IEventBus } from '@rangechow/game-events';
+
 // ─── 协议消息结构 ──────────────────────────────────────────
 export interface ProtocolMessage {
   id?: string | number;
@@ -41,4 +43,35 @@ export interface MessageProtocolOptions {
 export interface ProtocolEvents {
   'protocol-changed': (protocol: string) => void;
   'protocol-error': (error: Error) => void;
+}
+
+// ─── 协议工厂接口 ──────────────────────────────────────────
+/**
+ * 协议工厂接口
+ * 定义创建和管理协议实例的抽象契约
+ */
+export interface IProtocolFactory {
+  /**
+   * 创建协议实例
+   */
+  createProtocol(
+    type: ProtocolType,
+    options: Record<string, any>,
+    eventBus?: IEventBus<ProtocolEvents>
+  ): IProtocolCodec;
+
+  /**
+   * 获取当前默认协议类型
+   */
+  getDefaultProtocol(): ProtocolType;
+
+  /**
+   * 设置默认协议类型
+   */
+  setDefaultProtocol(type: ProtocolType): void;
+
+  /**
+   * 获取可用的协议类型列表
+   */
+  getAvailableProtocols(): ProtocolType[];
 }

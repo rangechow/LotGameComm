@@ -1,11 +1,6 @@
 import { WebSocketTransport, WebSocketTransportOptions } from '../transport/websocket-transport.js';
-import { EventEmitter } from '@rangechow/game-events';
 import type { IEventBus, EventCallback } from '@rangechow/game-events';
-import { ProtocolFactory } from '@rangechow/protocol';
-import { MessageProtocol } from '@rangechow/protocol';
 import type { ProtocolMessage, ProtocolType, IProtocolCodec } from '@rangechow/protocol';
-
-import type { ProtocolEvents } from '@rangechow/protocol';
 
 import {
   ConnectionState,
@@ -19,27 +14,25 @@ import {
  * 网络模块配置（用于工厂函数的简化选项）
  */
 export interface NetworkModuleOptions {
-  /** 默认协议类型 */
-  protocol?: ProtocolType;
-  /** 协议选项 */
-  protocolOptions?: Record<string, any>;
-  /** 默认重连配置 */
-  reconnect?: Partial<ReconnectConfig>;
   /** 默认超时（毫秒） */
   timeout?: number;
   /** 是否启用日志 */
   enableLogging?: boolean;
+  /** 默认重连配置 */
+  reconnect?: Partial<ReconnectConfig>;
 }
 
 /**
  * 网络模块
  *
- * 薄 Facade 层，通过组合 IEventBus、IAuthProvider、IProtocolCodec 提供完整的网络通信能力。
- * 所有依赖通过构造函数注入，支持灵活替换和独立测试。
+ * 薄 Facade 层，通过组合 IEventBus、IProtocolCodec 提供完整的网络通信能力。
+ * 协议的创建和管理由 protocol 包负责，NetworkModule 只关注网络连接和消息传输。
  *
  * @example
  * ```ts
- * const net = createNetworkModule({ protocol: 'json' });
+ * import { createProtocolAwareNetwork } from '@rangechow/protocol';
+ *
+ * const net = createProtocolAwareNetwork({ protocol: 'json' });
  * net.on('connected', () => console.log('已连接'));
  * net.on('message', (msg) => console.log('收到消息', msg));
  * net.connect('ws://localhost:8080');
@@ -49,7 +42,6 @@ export class NetworkModule {
   private transport: WebSocketTransport | null = null;
   private eventBus: IEventBus<NetworkEvents>;
   private codec: IProtocolCodec;
-  private protocolFactory?: ProtocolFactory;
 
   private connectionState: ConnectionState = 'idle';
   private currentUrl: string = '';
@@ -61,7 +53,6 @@ export class NetworkModule {
   constructor(config: NetworkModuleConfig) {
     this.eventBus = config.eventBus;
     this.codec = config.codec;
-    this.protocolFactory = config.protocolFactory;
     this.timeout = config.timeout || 5000;
     this.enableLogging = config.enableLogging || false;
     this.reconnectConfig = config.reconnect;
@@ -130,11 +121,6 @@ export class NetworkModule {
     }
     this.transport = new WebSocketTransport(wsOptions);
     this.setupTransportListeners();
-
-    // 如果提供了协议配置，切换协议
-    if (options?.protocol && this.protocolFactory) {
-      this.switchProtocol(options.protocol, options.protocolOptions);
-    }
 
     this.transport.connect();
   }
@@ -205,26 +191,6 @@ export class NetworkModule {
     return this.codec.getFormat();
   }
 
-  // ─── 协议切换 ──────────────────────────────────────────────
-
-  switchProtocol(protocolType: ProtocolType, options?: Record<string, any>): boolean {
-    if (!this.protocolFactory) {
-      this.eventBus.emit('protocol-error', new Error('协议工厂未配置，无法切换协议'));
-      return false;
-    }
-
-    try {
-      const newProtocol = this.protocolFactory.createProtocol(protocolType, options || {}, this.eventBus as unknown as IEventBus<ProtocolEvents>);
-      this.codec.destroy();
-      this.codec = newProtocol;
-      this.eventBus.emit('protocol-changed', protocolType);
-      return true;
-    } catch (error) {
-      this.eventBus.emit('protocol-error', error as Error);
-      return false;
-    }
-  }
-
   // ─── 内部事件绑定 ──────────────────────────────────────────
 
   private setupTransportListeners(): void {
@@ -285,32 +251,4 @@ export class NetworkModule {
     this.codec.destroy();
     this.eventBus.removeAllListeners();
   }
-}
-
-// ─── 工厂函数 ──────────────────────────────────────────────
-
-/**
- * 创建 NetworkModule 的便捷工厂函数
- * 内部组装默认依赖（EventEmitter + ProtocolFactory）
- */
-export function createNetworkModule(options: NetworkModuleOptions = {}): NetworkModule {
-  const eventBus = new EventEmitter<NetworkEvents>();
-  const protocolFactory = new ProtocolFactory({
-    defaultProtocol: options.protocol,
-    enableLogging: options.enableLogging,
-  });
-  const codec = protocolFactory.createProtocol(
-    options.protocol || 'json',
-    options.protocolOptions || {},
-    eventBus as unknown as IEventBus<ProtocolEvents>
-  );
-
-  return new NetworkModule({
-    eventBus,
-    codec,
-    protocolFactory,
-    timeout: options.timeout,
-    enableLogging: options.enableLogging,
-    reconnect: options.reconnect,
-  });
 }

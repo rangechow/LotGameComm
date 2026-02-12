@@ -3,7 +3,7 @@
  */
 
 // 核心模块
-export { NetworkModule, createNetworkModule } from './application/network-module.js';
+export { NetworkModule } from './application/network-module.js';
 export type { NetworkModuleOptions } from './application/network-module.js';
 
 // 传输层
@@ -14,15 +14,13 @@ export type { WebSocketTransportOptions, WebSocketState, WebSocketTransportEvent
 export { EventEmitter } from '@rangechow/game-events';
 export type { EventCallback, IEventBus } from '@rangechow/game-events';
 
-export { MessageProtocol, JsonProtocol, TextProtocol, ProtobufProtocol, ProtocolFactory } from '@rangechow/protocol';
-export type { ProtocolMessage, MessageProtocolOptions, JsonProtocolOptions, TextProtocolOptions, ProtobufProtocolOptions, ProtobufMessageType, ProtocolFactoryOptions, ProtocolType, IProtocolCodec, ProtocolEvents } from '@rangechow/protocol';
+// 协议接口（仅导出接口类型，不导出具体实现类）
+export type { ProtocolMessage, ProtocolType, IProtocolCodec } from '@rangechow/protocol';
 
 // 网络特有类型
 export type {
   ConnectionState,
   ReconnectConfig,
-  ConnectOptions,
   NetworkEvents,
-  NetworkModuleEvents,
   NetworkModuleConfig,
 } from './types/index.js';
