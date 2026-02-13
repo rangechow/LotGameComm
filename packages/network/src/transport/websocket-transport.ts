@@ -1,5 +1,6 @@
 import { EventEmitter } from '@rangechow/game-events';
 import { ReconnectConfig } from '../types/index.js';
+import type { ITransport } from './transport-interface.js';
 
 /**
  * WebSocket 连接状态
@@ -45,7 +46,7 @@ const DEFAULT_RECONNECT_CONFIG: ReconnectConfig = {
  * WebSocket 传输层
  * 负责管理 WebSocket 连接生命周期、状态机、自动重连和消息收发
  */
-export class WebSocketTransport extends EventEmitter<WebSocketTransportEvents> {
+export class WebSocketTransport extends EventEmitter<WebSocketTransportEvents> implements ITransport {
   private ws: WebSocket | null = null;
   private state: WebSocketState = 'idle';
   private options: Required<Pick<WebSocketTransportOptions, 'url' | 'timeout'>> & WebSocketTransportOptions;

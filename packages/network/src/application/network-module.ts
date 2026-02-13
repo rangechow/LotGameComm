@@ -20,23 +20,28 @@ export interface NetworkModuleOptions {
   enableLogging?: boolean;
   /** 默认重连配置 */
   reconnect?: Partial<ReconnectConfig>;
+  /** 默认请求超时（毫秒），0 表示无超时 */
+  requestTimeout?: number;
 }
+
+/**
+ * 待处理的请求
+ */
+interface PendingRequest {
+  resolve: (value: any) => void;
+  reject: (reason: any) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+// MsgKind constants (matching ws-codec.ts MsgKind enum values)
+const MSG_KIND_REQUEST = 0x00;
+const MSG_KIND_RESPONSE = 0x01;
 
 /**
  * 网络模块
  *
  * 薄 Facade 层，通过组合 IEventBus、IProtocolCodec 提供完整的网络通信能力。
- * 协议的创建和管理由 protocol 包负责，NetworkModule 只关注网络连接和消息传输。
- *
- * @example
- * ```ts
- * import { createProtocolAwareNetwork } from '@rangechow/protocol';
- *
- * const net = createProtocolAwareNetwork({ protocol: 'json' });
- * net.on('connected', () => console.log('已连接'));
- * net.on('message', (msg) => console.log('收到消息', msg));
- * net.connect('ws://localhost:8080');
- * ```
+ * 支持 Promise-based request/response 模式，通过 msgId 关联请求和回包。
  */
 export class NetworkModule {
   private transport: WebSocketTransport | null = null;
@@ -50,12 +55,20 @@ export class NetworkModule {
   private enableLogging: boolean;
   private reconnectConfig?: Partial<ReconnectConfig>;
 
+  /** msgId 自增计数器 (uint32, 跳过 0) */
+  private nextMsgId: number = 1;
+  /** 待处理请求 Map<msgId, PendingRequest> */
+  private pendingRequests: Map<number, PendingRequest> = new Map();
+  /** 默认请求超时 */
+  private requestTimeout: number;
+
   constructor(config: NetworkModuleConfig) {
     this.eventBus = config.eventBus;
     this.codec = config.codec;
     this.timeout = config.timeout || 5000;
     this.enableLogging = config.enableLogging || false;
     this.reconnectConfig = config.reconnect;
+    this.requestTimeout = (config as any).requestTimeout || 0;
   }
 
   // ─── 事件委托方法 ──────────────────────────────────────────
@@ -133,6 +146,8 @@ export class NetworkModule {
       this.transport.disconnect(code, reason);
     }
     this.connectionState = 'idle';
+    // Reject all pending requests
+    this.rejectAllPending(new Error('Disconnected'));
   }
 
   // ─── 消息发送 ──────────────────────────────────────────────
@@ -141,17 +156,10 @@ export class NetworkModule {
    * 发送 protobuf 消息
    *
    * @param message - 通过 protobuf.Type.create() 创建的 Message 实例
-   *
-   * @example
-   * ```ts
-   * const MsgType = getMessageType('ClickCoordinateRequest');
-   * const msg = MsgType.create();
-   * msg.x = 100;
-   * msg.y = 200;
-   * networkModule.sendMessage(msg);
-   * ```
+   * @param flag - 消息方向标志 (MsgKind)
+   * @param msgId - 请求/响应关联 ID
    */
-  sendMessage(message: any): boolean {
+  sendMessage(message: any, flag?: number, msgId?: number): boolean {
     if (!this.transport) {
       console.warn('[NetworkModule] 无法发送消息: 未连接');
       return false;
@@ -162,7 +170,12 @@ export class NetworkModule {
       return false;
     }
 
-    const protocolMessage: ProtocolMessage = { type: message.$type.name, data: message };
+    const protocolMessage: ProtocolMessage = {
+      type: message.$type.name,
+      data: message,
+      flag,
+      msgId,
+    };
     const serialized = this.codec.serializeAndEmit(protocolMessage);
     if (serialized !== null) {
       const sent = this.transport.send(serialized);
@@ -177,19 +190,18 @@ export class NetworkModule {
   /**
    * 发送已编码的 pb body bytes（跳过 pb encode/decode）
    *
-   * 传入 msgType 和已编码的 protobuf body，由 codec 封装协议帧头后发送。
-   * 用于 gateway 跨协议转发场景，避免不必要的 pb 序列化/反序列化。
-   *
-   * @param msgType - 消息类型 ID
+   * @param msgCmd - 命令码
    * @param pbBytes - 已编码的 protobuf body bytes
+   * @param msgId - 请求/响应关联 ID
+   * @param flag - 消息方向标志 (MsgKind)
    */
-  sendBytes(msgType: number, pbBytes: Uint8Array): boolean {
+  sendBytes(msgCmd: number, pbBytes: Uint8Array, msgId?: number, flag?: number): boolean {
     if (!this.transport) {
       console.warn('[NetworkModule] 无法发送数据: 未连接');
       return false;
     }
 
-    const serialized = this.codec.serializeBytes(msgType, pbBytes);
+    const serialized = this.codec.serializeBytes(msgCmd, pbBytes, msgId, flag);
     return this.transport.send(serialized);
   }
 
@@ -202,6 +214,69 @@ export class NetworkModule {
       return false;
     }
     return this.transport.send(data);
+  }
+
+  // ─── Request/Response 关联 ──────────────────────────────────
+
+  /**
+   * 发送请求并等待响应
+   *
+   * @param msgCmd - 请求的命令码 (msgCmd)
+   * @param data - protobuf.Message 实例或 ProtocolMessage 数据
+   * @param timeout - 超时时间（毫秒），0 或 undefined 表示使用默认值
+   * @returns Promise 在收到匹配 msgId 的 Response 时 resolve
+   */
+  request<TResp = any>(msgCmd: number, data: any, timeout?: number): Promise<TResp> {
+    return new Promise<TResp>((resolve, reject) => {
+      if (!this.transport || this.connectionState !== 'connected') {
+        reject(new Error('[NetworkModule] 无法发送请求: 未连接'));
+        return;
+      }
+
+      const msgId = this.allocateMsgId();
+      const effectiveTimeout = timeout ?? this.requestTimeout;
+
+      // Set up timeout
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      if (effectiveTimeout > 0) {
+        timer = setTimeout(() => {
+          const pending = this.pendingRequests.get(msgId);
+          if (pending) {
+            this.pendingRequests.delete(msgId);
+            reject(new Error(`[NetworkModule] 请求超时: msgId=${msgId}, msgCmd=0x${msgCmd.toString(16)}, timeout=${effectiveTimeout}ms`));
+          }
+        }, effectiveTimeout);
+      }
+
+      // Store pending request
+      this.pendingRequests.set(msgId, { resolve, reject, timer });
+
+      // Build and send ProtocolMessage
+      const isProtoMessage = data && data.$type && data.$type.name;
+      const protocolMessage: ProtocolMessage = {
+        type: isProtoMessage ? data.$type.name : '',
+        data,
+        flag: MSG_KIND_REQUEST,
+        msgCmd,
+        msgId,
+      };
+
+      const serialized = this.codec.serializeAndEmit(protocolMessage);
+      if (serialized !== null) {
+        const sent = this.transport.send(serialized);
+        if (sent) {
+          this.eventBus.emit('message-sent', protocolMessage);
+        } else {
+          // Send failed, clean up
+          this.cleanupPending(msgId);
+          reject(new Error(`[NetworkModule] 发送请求失败: msgId=${msgId}`));
+        }
+      } else {
+        // Serialize failed, clean up
+        this.cleanupPending(msgId);
+        reject(new Error(`[NetworkModule] 序列化请求失败: msgCmd=0x${msgCmd.toString(16)}`));
+      }
+    });
   }
 
   // ─── 状态查询 ──────────────────────────────────────────────
@@ -218,7 +293,42 @@ export class NetworkModule {
     return this.codec.getFormat();
   }
 
-  // ─── 内部事件绑定 ──────────────────────────────────────────
+  // ─── 内部方法 ──────────────────────────────────────────────
+
+  /**
+   * 分配 msgId (uint32, 跳过 0)
+   */
+  private allocateMsgId(): number {
+    const id = this.nextMsgId;
+    this.nextMsgId = this.nextMsgId >= 0xFFFFFFFF ? 1 : this.nextMsgId + 1;
+    return id;
+  }
+
+  /**
+   * 清理待处理请求
+   */
+  private cleanupPending(msgId: number): void {
+    const pending = this.pendingRequests.get(msgId);
+    if (pending) {
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+      }
+      this.pendingRequests.delete(msgId);
+    }
+  }
+
+  /**
+   * 拒绝所有待处理请求
+   */
+  private rejectAllPending(error: Error): void {
+    for (const [msgId, pending] of this.pendingRequests) {
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+      }
+      pending.reject(error);
+    }
+    this.pendingRequests.clear();
+  }
 
   private setupTransportListeners(): void {
     if (!this.transport) return;
@@ -236,6 +346,8 @@ export class NetworkModule {
     this.transport.on('disconnected', (code: number, reason: string) => {
       this.connectionState = 'disconnected';
       this.eventBus.emit('disconnected', code, reason);
+      // Reject all pending requests on disconnect
+      this.rejectAllPending(new Error(`Disconnected: ${code} ${reason}`));
     });
 
     this.transport.on('reconnecting', (attempt: number, maxAttempts: number) => {
@@ -259,6 +371,17 @@ export class NetworkModule {
   private handleIncomingMessage(rawData: string | ArrayBuffer): void {
     const parsed = this.codec.receiveAndDeserialize(rawData);
     if (parsed) {
+      // Check if this is a Response that matches a pending request
+      if (parsed.flag === MSG_KIND_RESPONSE && parsed.msgId && parsed.msgId > 0) {
+        const pending = this.pendingRequests.get(parsed.msgId);
+        if (pending) {
+          this.cleanupPending(parsed.msgId);
+          pending.resolve(parsed.data);
+        } else {
+          console.warn(`[NetworkModule] 收到未知 msgId 的响应: msgId=${parsed.msgId}`);
+        }
+      }
+      // Always emit the message event
       this.eventBus.emit('message', parsed);
     } else {
       // Codec could not decode, emit raw-message as fallback
@@ -269,6 +392,7 @@ export class NetworkModule {
   // ─── 资源销毁 ──────────────────────────────────────────────
 
   destroy(): void {
+    this.rejectAllPending(new Error('NetworkModule destroyed'));
     if (this.transport) {
       this.transport.destroy();
       this.transport = null;

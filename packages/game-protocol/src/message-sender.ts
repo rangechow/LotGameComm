@@ -1,15 +1,15 @@
 /**
  * Message Sender - Gateway level send function
  *
- * Simplified API for sending protobuf messages with WS frame encoding.
+ * Simplified API for sending protobuf messages with WS frame v2 encoding.
  * Automatically handles:
  * - Message name extraction from message object via $type.name
- * - msgType lookup
+ * - msgCmd lookup
  * - Protobuf serialization
- * - WS frame encoding
+ * - WS frame v2 encoding (with flag/msgCmd/msgId)
  */
 
-import { encodeWsFrame } from './ws-codec.js';
+import { encodeWsFrame, MsgKind } from './ws-codec.js';
 import { getBinding } from './protocol-registry.js';
 
 /**
@@ -18,10 +18,6 @@ import { getBinding } from './protocol-registry.js';
  * @param messageName - Protobuf message name (e.g., 'ClickCoordinateRequest')
  * @param data - Plain object data for the protobuf message
  * @returns protobuf.Message instance with $type.name set
- *
- * @example
- * const request = createMsg('ClickCoordinateRequest', { x: 100, y: 200 });
- * send(request);
  */
 export function createMsg<T = any>(
   messageName: string,
@@ -41,15 +37,14 @@ export function createMsg<T = any>(
  * Send a protobuf message (single parameter API)
  *
  * @param message - protobuf.Message instance (created via Type.create() or createMsg())
- * @returns Encoded WS frame ready to send
- *
- * @example
- * const MsgType = getMessageType('ClickCoordinateRequest');
- * const msg = MsgType.create({ x: 100, y: 200 });
- * send(msg);
+ * @param flag - Message direction flag (default: MsgKind.Request)
+ * @param msgId - Request/response correlation ID (default: 0)
+ * @returns Encoded WS frame v2 ready to send
  */
 export function send<T = any>(
-  message: T
+  message: T,
+  flag: number = MsgKind.Request,
+  msgId: number = 0
 ): Uint8Array {
   const msg = message as any;
 
@@ -65,7 +60,7 @@ export function send<T = any>(
   }
 
   const pbBytes = binding.messageType.encode(msg).finish();
-  return encodeWsFrame(binding.msgType, pbBytes);
+  return encodeWsFrame({ flag, msgCmd: binding.msgCmd, msgId, body: pbBytes });
 }
 
 /**
@@ -73,7 +68,9 @@ export function send<T = any>(
  */
 export function sendRaw<T = any>(
   messageName: string,
-  data: T
+  data: T,
+  flag: number = MsgKind.Request,
+  msgId: number = 0
 ): Uint8Array {
   const binding = getBinding(messageName);
 
@@ -84,5 +81,5 @@ export function sendRaw<T = any>(
   const message = binding.messageType.create(data as any);
   const pbBytes = binding.messageType.encode(message).finish();
 
-  return encodeWsFrame(binding.msgType, pbBytes);
+  return encodeWsFrame({ flag, msgCmd: binding.msgCmd, msgId, body: pbBytes });
 }

@@ -10,6 +10,12 @@ export interface ProtocolMessage {
   data?: any;
   timestamp?: number;
   metadata?: Record<string, any>;
+  /** 命令码 (uint32) */
+  msgCmd?: number;
+  /** 请求/响应关联 ID (uint32) */
+  msgId?: number;
+  /** 消息方向标志 (MsgKind) */
+  flag?: number;
 }
 
 // ─── 协议编解码接口 ──────────────────────────────────────────
@@ -25,7 +31,7 @@ export interface IProtocolCodec {
   serializeAndEmit(message: ProtocolMessage): string | ArrayBuffer | null;
   receiveAndDeserialize(data: string | ArrayBuffer): ProtocolMessage | null;
   getFormat(): ProtocolType;
-  serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer;
+  serializeBytes(msgCmd: number, pbBytes: Uint8Array, msgId?: number, flag?: number): string | ArrayBuffer;
   destroy(): void;
 }
 

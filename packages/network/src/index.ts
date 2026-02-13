@@ -1,5 +1,5 @@
 /**
- * 网络模块统一入口
+ * 网络模块统一入口（客户端）
  */
 
 // 核心模块
@@ -9,6 +9,9 @@ export type { NetworkModuleOptions } from './application/network-module.js';
 // 传输层
 export { WebSocketTransport } from './transport/websocket-transport.js';
 export type { WebSocketTransportOptions, WebSocketState, WebSocketTransportEvents } from './transport/websocket-transport.js';
+
+// 传输层接口
+export type { ITransport } from './transport/transport-interface.js';
 
 // 从独立模块 re-export（向后兼容）
 export { EventEmitter } from '@rangechow/game-events';

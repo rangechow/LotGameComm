@@ -2,20 +2,22 @@
  * Message Receiver - Gateway level receive functions
  *
  * Simplified API for receiving protobuf messages with automatic:
- * - WS frame decoding
- * - msgType to message name lookup via registry
+ * - WS frame v2 decoding
+ * - msgCmd to message name lookup via registry
  * - Protobuf deserialization
  * - Message dispatch to registered handlers
  */
 
 import { decodeWsFrame, WsFrame } from './ws-codec.js';
-import { getBindingByMsgType, getBinding, type MessageBinding } from './protocol-registry.js';
+import { getBindingByMsgCmd, getBinding, type MessageBinding } from './protocol-registry.js';
 
 /**
  * Decoded message with protobuf payload
  */
 export interface ReceivedMessage<T = any> {
-  msgType: number;
+  msgCmd: number;
+  msgId: number;
+  flag: number;
   messageName: string;
   payload: T;
 }
@@ -23,13 +25,13 @@ export interface ReceivedMessage<T = any> {
 /**
  * Message handler type
  */
-export type MessageHandler<T = any> = (payload: T) => void;
+export type MessageHandler<T = any> = (payload: T, msgId: number, flag: number) => void;
 
 /**
  * Handler registration entry
  */
 type HandlerEntry = {
-  handler: (payload: any) => void;
+  handler: (payload: any, msgId: number, flag: number) => void;
 };
 
 /**
@@ -40,25 +42,19 @@ const handlers: Map<string, HandlerEntry> = new Map();
 /**
  * Fallback handler for unregistered messages
  */
-let fallbackHandler: ((msgType: number, data: Uint8Array) => void) | null = null;
+let fallbackHandler: ((msgCmd: number, data: Uint8Array, msgId: number, flag: number) => void) | null = null;
 
 /**
  * Register a message handler by message name
  *
  * @param messageName - Protobuf message name (e.g., 'ClickCoordinateResponse')
- * @param handler - Callback function with decoded payload
- *
- * @example
- * // Register handler for responses
- * register('ClickCoordinateResponse', (payload) => {
- *   console.log('Received response:', payload.ret);
- * });
+ * @param handler - Callback function with decoded payload, msgId, and flag
  */
 export function register<T = any>(
   messageName: string,
   handler: MessageHandler<T>
 ): void {
-  handlers.set(messageName, { handler: handler as (payload: any) => void });
+  handlers.set(messageName, { handler: handler as (payload: any, msgId: number, flag: number) => void });
 }
 
 /**
@@ -73,14 +69,9 @@ export function unregister(messageName: string): void {
 /**
  * Register a fallback handler for messages without specific handlers
  *
- * @param handler - Callback with msgType and raw data
- *
- * @example
- * registerFallback((msgType, data) => {
- *   console.log('Unknown message type:', msgType);
- * });
+ * @param handler - Callback with msgCmd, raw data, msgId, and flag
  */
-export function registerFallback(handler: (msgType: number, data: Uint8Array) => void): void {
+export function registerFallback(handler: (msgCmd: number, data: Uint8Array, msgId: number, flag: number) => void): void {
   fallbackHandler = handler;
 }
 
@@ -92,28 +83,22 @@ export function unregisterFallback(): void {
 }
 
 /**
- * Process received binary data (WS frame) - automatic dispatch
+ * Process received binary data (WS frame v2) - automatic dispatch
  *
  * @param data - Binary data (ArrayBuffer or Uint8Array)
- *
- * @example
- * // Called when raw message is received
- * networkModule.on('raw-message', (msgType, data) => {
- *   receive(data);  // Auto-dispatch to registered handlers
- * });
  */
 export function receive(data: ArrayBuffer | Uint8Array): void {
   try {
-    // Decode WS frame
+    // Decode WS frame v2
     const frame: WsFrame = decodeWsFrame(data);
 
-    // Look up binding by msgType
-    const binding = getBindingByMsgType(frame.msgType);
+    // Look up binding by msgCmd
+    const binding = getBindingByMsgCmd(frame.msgCmd);
 
     if (!binding) {
       // No binding found, invoke fallback or ignore silently
       if (fallbackHandler) {
-        fallbackHandler(frame.msgType, frame.body);
+        fallbackHandler(frame.msgCmd, frame.body, frame.msgId, frame.flag);
       }
       return;
     }
@@ -123,7 +108,7 @@ export function receive(data: ArrayBuffer | Uint8Array): void {
     if (!handlerEntry) {
       // No handler registered, invoke fallback or ignore silently
       if (fallbackHandler) {
-        fallbackHandler(frame.msgType, frame.body);
+        fallbackHandler(frame.msgCmd, frame.body, frame.msgId, frame.flag);
       }
       return;
     }
@@ -131,8 +116,8 @@ export function receive(data: ArrayBuffer | Uint8Array): void {
     // Decode body as protobuf using binding's message type
     const decodedPayload = decodePayloadWithBinding(frame.body, binding);
 
-    // Call handler with decoded payload
-    handlerEntry.handler(decodedPayload);
+    // Call handler with decoded payload, msgId, and flag
+    handlerEntry.handler(decodedPayload, frame.msgId, frame.flag);
   } catch (err) {
     console.error('[receive] Failed to process message:', err);
   }
@@ -152,13 +137,6 @@ function decodePayloadWithBinding(body: Uint8Array, binding: MessageBinding): an
  * @param data - Binary data (ArrayBuffer or Uint8Array)
  * @param messageName - Expected protobuf message name
  * @returns Decoded payload or null if message doesn't match
- *
- * @example
- * // Check if data is a specific message type
- * const payload = receiveOnce(data, 'ClickCoordinateResponse');
- * if (payload) {
- *   console.log('Got response:', payload.ret);
- * }
  */
 export function receiveOnce<T = any>(
   data: ArrayBuffer | Uint8Array,
@@ -167,15 +145,15 @@ export function receiveOnce<T = any>(
   try {
     const frame: WsFrame = decodeWsFrame(data);
 
-    // Get binding to find expected msgType
+    // Get binding to find expected msgCmd
     const binding = getBinding(messageName);
     if (!binding) {
       console.warn(`[receiveOnce] No binding for ${messageName}`);
       return null;
     }
 
-    // Check if msgType matches
-    if (frame.msgType !== binding.msgType) {
+    // Check if msgCmd matches
+    if (frame.msgCmd !== binding.msgCmd) {
       return null;
     }
 
@@ -188,17 +166,10 @@ export function receiveOnce<T = any>(
 }
 
 /**
- * Decode WS frame only (get msgType without protobuf decoding)
+ * Decode WS frame only (get frame info without protobuf decoding)
  *
  * @param data - Binary data (ArrayBuffer or Uint8Array)
  * @returns Decoded frame or null if decode fails
- *
- * @example
- * // Peek at message type before processing
- * const frame = peekFrame(data);
- * if (frame) {
- *   console.log('Message type:', frame.msgType);
- * }
  */
 export function peekFrame(data: ArrayBuffer | Uint8Array): WsFrame | null {
   try {
@@ -217,7 +188,7 @@ export function peekFrame(data: ArrayBuffer | Uint8Array): WsFrame | null {
 export function getMessageNameFromData(data: ArrayBuffer | Uint8Array): string | null {
   try {
     const frame: WsFrame = decodeWsFrame(data);
-    const binding = getBindingByMsgType(frame.msgType);
+    const binding = getBindingByMsgCmd(frame.msgCmd);
     return binding?.messageName || null;
   } catch (err) {
     return null;

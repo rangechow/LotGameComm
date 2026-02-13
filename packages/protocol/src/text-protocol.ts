@@ -219,7 +219,7 @@ export class TextProtocol extends MessageProtocol {
     return value;
   }
 
-  serializeBytes(_msgType: number, _pbBytes: Uint8Array): string | ArrayBuffer {
+  serializeBytes(_msgCmd: number, _pbBytes: Uint8Array, _msgId?: number, _flag?: number): string | ArrayBuffer {
     throw new Error('[TextProtocol] serializeBytes is not supported for text protocol');
   }
 

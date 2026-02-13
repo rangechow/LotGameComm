@@ -1,14 +1,14 @@
 /**
- * Protocol Registry - Maps protobuf types to WsMsgType IDs
+ * Protocol Registry - Maps protobuf types to WsMsgCmd IDs
  *
  * Core abstraction for automatic protocol binding:
  * - Parse proto files to extract message definitions
- * - Auto-generate msgType IDs for new messages
- * - Map message names to WsMsgType IDs and protobuf Types
+ * - Auto-generate msgCmd IDs for new messages
+ * - Map message names to WsMsgCmd IDs and protobuf Types
  */
 
 import protobuf from 'protobufjs';
-import { WsMsgType } from './msg-types.js';
+import { WsMsgCmd } from './msg-types.js';
 
 /**
  * Message binding information
@@ -16,8 +16,8 @@ import { WsMsgType } from './msg-types.js';
 export interface MessageBinding {
   /** Message name (e.g., 'ClickCoordinateRequest') */
   messageName: string;
-  /** WsMsgType ID */
-  msgType: number;
+  /** WsMsgCmd ID (uint32) */
+  msgCmd: number;
   /** Protobuf Type for encoding/decoding */
   messageType: protobuf.Type;
   /** Package name (e.g., 'netdemomsg') */
@@ -42,10 +42,10 @@ export interface ProtocolBindingConfig {
   protoPath?: string;
   /** Or use pre-loaded proto definition JSON */
   protoDefinition?: any;
-  /** Custom msgType assignments (msgType -> messageName) */
+  /** Custom msgCmd assignments (msgCmd -> messageName) */
   customTypes?: Record<string, string>;
-  /** MsgType start value for auto-assignment (default: 0x0100) */
-  autoMsgTypeStart?: number;
+  /** MsgCmd start value for auto-assignment (default: 0x0100) */
+  autoMsgCmdStart?: number;
 }
 
 /**
@@ -53,16 +53,16 @@ export interface ProtocolBindingConfig {
  */
 interface RegistryState {
   bindings: Map<string, MessageBinding>;      // messageName -> binding
-  msgTypeToName: Map<number, string>;         // msgType -> messageName
+  msgCmdToName: Map<number, string>;          // msgCmd -> messageName
   protoRoot: protobuf.Root | null;
-  nextAutoMsgType: number;
+  nextAutoMsgCmd: number;
 }
 
 const state: RegistryState = {
   bindings: new Map(),
-  msgTypeToName: new Map(),
+  msgCmdToName: new Map(),
   protoRoot: null,
-  nextAutoMsgType: 0x0100,  // Start from 0x0100 for auto-assigned types
+  nextAutoMsgCmd: 0x0100,  // Start from 0x0100 for auto-assigned types
 };
 
 /**
@@ -83,14 +83,14 @@ export function initializeProtocolRegistry(config: ProtocolBindingConfig = {}): 
     protoPath,
     protoDefinition,
     customTypes = {},
-    autoMsgTypeStart = 0x0100,
+    autoMsgCmdStart = 0x0100,
   } = config;
 
   // Reset state
   state.bindings.clear();
-  state.msgTypeToName.clear();
+  state.msgCmdToName.clear();
   state.protoRoot = null;
-  state.nextAutoMsgType = autoMsgTypeStart;
+  state.nextAutoMsgCmd = autoMsgCmdStart;
 
   // Load proto definition
   if (protoDefinition) {
@@ -101,25 +101,25 @@ export function initializeProtocolRegistry(config: ProtocolBindingConfig = {}): 
     throw new Error('Either protoPath or protoDefinition must be provided');
   }
 
-  // Load WsMsgType bindings from existing WsMsgType object
-  loadExistingWsMsgTypes(gameId);
+  // Load WsMsgCmd bindings from existing WsMsgCmd object
+  loadExistingWsMsgCmds(gameId);
 
   // Load custom type bindings
   loadCustomTypes(customTypes, gameId);
 
-  // Scan proto file for unbound messages and auto-assign msgTypes
+  // Scan proto file for unbound messages and auto-assign msgCmds
   scanProtoForUnboundMessages(gameId);
 }
 
 /**
- * Load existing WsMsgType bindings
+ * Load existing WsMsgCmd bindings
  */
-function loadExistingWsMsgTypes(gameId: string): void {
-  // Convert WsMsgType object entries to PascalCase message names
-  const wsMsgTypeEntries = Object.entries(WsMsgType);
+function loadExistingWsMsgCmds(gameId: string): void {
+  // Convert WsMsgCmd object entries to PascalCase message names
+  const wsMsgCmdEntries = Object.entries(WsMsgCmd);
 
-  for (const [key, value] of wsMsgTypeEntries) {
-    const messageName = wsMsgTypeKeyToMessageName(key);
+  for (const [key, value] of wsMsgCmdEntries) {
+    const messageName = wsMsgCmdKeyToMessageName(key);
     if (!messageName) continue;
 
     // Get protobuf Type
@@ -129,13 +129,13 @@ function loadExistingWsMsgTypes(gameId: string): void {
 
       const binding: MessageBinding = {
         messageName,
-        msgType: value as number,
+        msgCmd: value as number,
         messageType,
         packageName,
       };
 
       state.bindings.set(messageName, binding);
-      state.msgTypeToName.set(value as number, messageName);
+      state.msgCmdToName.set(value as number, messageName);
     } catch (e) {
       // Message type not found in proto, skip
       console.warn(`[ProtocolRegistry] No proto definition for ${messageName}`);
@@ -147,8 +147,8 @@ function loadExistingWsMsgTypes(gameId: string): void {
  * Load custom type bindings
  */
 function loadCustomTypes(customTypes: Record<string, string>, gameId: string): void {
-  for (const [msgTypeStr, messageName] of Object.entries(customTypes)) {
-    const msgType = parseInt(msgTypeStr, 0);
+  for (const [msgCmdStr, messageName] of Object.entries(customTypes)) {
+    const msgCmd = parseInt(msgCmdStr, 0);
 
     try {
       const packageName = getPackageName(gameId);
@@ -156,13 +156,13 @@ function loadCustomTypes(customTypes: Record<string, string>, gameId: string): v
 
       const binding: MessageBinding = {
         messageName,
-        msgType,
+        msgCmd,
         messageType,
         packageName,
       };
 
       state.bindings.set(messageName, binding);
-      state.msgTypeToName.set(msgType, messageName);
+      state.msgCmdToName.set(msgCmd, messageName);
     } catch (e) {
       console.warn(`[ProtocolRegistry] No proto definition for custom binding ${messageName}`);
     }
@@ -170,7 +170,7 @@ function loadCustomTypes(customTypes: Record<string, string>, gameId: string): v
 }
 
 /**
- * Scan proto file for unbound messages and auto-assign msgTypes
+ * Scan proto file for unbound messages and auto-assign msgCmds
  */
 function scanProtoForUnboundMessages(gameId: string): void {
   const packageName = getPackageName(gameId);
@@ -194,22 +194,22 @@ function scanProtoForUnboundMessages(gameId: string): void {
       continue; // Already bound
     }
 
-    // Auto-assign next available msgType
-    const msgType = state.nextAutoMsgType++;
+    // Auto-assign next available msgCmd
+    const msgCmd = state.nextAutoMsgCmd++;
 
     const messageType = getProtobufType(messageName, packageName);
 
     const binding: MessageBinding = {
       messageName,
-      msgType,
+      msgCmd,
       messageType,
       packageName,
     };
 
     state.bindings.set(messageName, binding);
-    state.msgTypeToName.set(msgType, messageName);
+    state.msgCmdToName.set(msgCmd, messageName);
 
-    console.log(`[ProtocolRegistry] Auto-assigned msgType 0x${msgType.toString(16)} -> ${messageName}`);
+    console.log(`[ProtocolRegistry] Auto-assigned msgCmd 0x${msgCmd.toString(16)} -> ${messageName}`);
   }
 }
 
@@ -225,9 +225,9 @@ function getProtobufType(messageName: string, packageName: string): protobuf.Typ
 }
 
 /**
- * Convert WsMsgType key (e.g., CLICK_COORDINATE_REQ) to message name (e.g., ClickCoordinateRequest)
+ * Convert WsMsgCmd key (e.g., CLICK_COORDINATE_REQ) to message name (e.g., ClickCoordinateRequest)
  */
-function wsMsgTypeKeyToMessageName(key: string): string | null {
+function wsMsgCmdKeyToMessageName(key: string): string | null {
   // Convert UPPER_SNAKE_CASE to PascalCase
   // CLICK_COORDINATE_REQ -> ClickCoordinateRequest
   return key
@@ -263,25 +263,25 @@ export function getBinding(messageName: string): MessageBinding | undefined {
 }
 
 /**
- * Get binding by msgType
+ * Get binding by msgCmd
  */
-export function getBindingByMsgType(msgType: number): MessageBinding | undefined {
-  const messageName = state.msgTypeToName.get(msgType);
+export function getBindingByMsgCmd(msgCmd: number): MessageBinding | undefined {
+  const messageName = state.msgCmdToName.get(msgCmd);
   return messageName ? state.bindings.get(messageName) : undefined;
 }
 
 /**
- * Get message name from msgType
+ * Get message name from msgCmd
  */
-export function getMessageName(msgType: number): string | undefined {
-  return state.msgTypeToName.get(msgType);
+export function getMessageName(msgCmd: number): string | undefined {
+  return state.msgCmdToName.get(msgCmd);
 }
 
 /**
- * Get msgType from message name
+ * Get msgCmd from message name
  */
-export function getMsgType(messageName: string): number | undefined {
-  return state.bindings.get(messageName)?.msgType;
+export function getMsgCmd(messageName: string): number | undefined {
+  return state.bindings.get(messageName)?.msgCmd;
 }
 
 /**
@@ -305,24 +305,24 @@ export function generateBindings(): GeneratedBinding[] {
 
   for (const [messageName, binding] of state.bindings.entries()) {
     // Convert PascalCase back to UPPER_SNAKE_CASE
-    const key = messageNameToWsMsgTypeKey(messageName);
+    const key = messageNameToWsMsgCmdKey(messageName);
     result.push({
       key,
-      value: binding.msgType,
+      value: binding.msgCmd,
       messageName,
     });
   }
 
-  // Sort by msgType
+  // Sort by msgCmd
   result.sort((a, b) => a.value - b.value);
 
   return result;
 }
 
 /**
- * Convert message name (PascalCase) to WsMsgType key (UPPER_SNAKE_CASE)
+ * Convert message name (PascalCase) to WsMsgCmd key (UPPER_SNAKE_CASE)
  */
-function messageNameToWsMsgTypeKey(messageName: string): string {
+function messageNameToWsMsgCmdKey(messageName: string): string {
   // ClickCoordinateRequest -> CLICK_COORDINATE_REQUEST
   return messageName
     .replace(/Request$/, 'REQ')

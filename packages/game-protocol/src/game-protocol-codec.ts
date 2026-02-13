@@ -1,20 +1,20 @@
 /**
- * GameProtocolCodec - IProtocolCodec implementation backed by protobuf + WS frame encoding.
+ * GameProtocolCodec - IProtocolCodec implementation backed by protobuf + WS frame v2 encoding.
  *
  * Bridges the generic @rangechow/protocol codec interface with the game-specific
  * protocol registry and WS binary frame format defined in this package.
  *
  * Responsibilities:
- *  - Serialize ProtocolMessage -> binary WS frame (protobuf body)
- *  - Deserialize binary WS frame -> ProtocolMessage
+ *  - Serialize ProtocolMessage -> binary WS frame v2 (protobuf body)
+ *  - Deserialize binary WS frame v2 -> ProtocolMessage
  *  - Delegate message-type resolution to protocol-registry
  *  - Report errors through an optional IEventBus<ProtocolEvents>
  */
 
 import type { IProtocolCodec, ProtocolMessage, ProtocolType, ProtocolEvents } from '@rangechow/protocol';
 import type { IEventBus } from '@rangechow/game-events';
-import { encodeWsFrame, decodeWsFrame } from './ws-codec.js';
-import { getBinding, getBindingByMsgType } from './protocol-registry.js';
+import { encodeWsFrame, decodeWsFrame, MsgKind } from './ws-codec.js';
+import { getBinding, getBindingByMsgCmd } from './protocol-registry.js';
 
 export class GameProtocolCodec implements IProtocolCodec {
   private readonly eventBus: IEventBus<ProtocolEvents> | undefined;
@@ -46,7 +46,11 @@ export class GameProtocolCodec implements IProtocolCodec {
       pbBytes = binding.messageType.encode(msg).finish();
     }
 
-    const frame = encodeWsFrame(binding.msgType, pbBytes);
+    const flag = message.flag ?? MsgKind.Push;
+    const msgCmd = message.msgCmd ?? binding.msgCmd;
+    const msgId = message.msgId ?? 0;
+
+    const frame = encodeWsFrame({ flag, msgCmd, msgId, body: pbBytes });
     return frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer;
   }
 
@@ -57,10 +61,10 @@ export class GameProtocolCodec implements IProtocolCodec {
 
     const frame = decodeWsFrame(uint8);
 
-    const binding = getBindingByMsgType(frame.msgType);
+    const binding = getBindingByMsgCmd(frame.msgCmd);
     if (!binding) {
       throw new Error(
-        `[GameProtocolCodec] No binding found for msgType: 0x${frame.msgType.toString(16)}`
+        `[GameProtocolCodec] No binding found for msgCmd: 0x${frame.msgCmd.toString(16)}`
       );
     }
 
@@ -71,6 +75,9 @@ export class GameProtocolCodec implements IProtocolCodec {
       type: binding.messageName,
       data: plainObj,
       timestamp: Date.now(),
+      flag: frame.flag,
+      msgCmd: frame.msgCmd,
+      msgId: frame.msgId,
     };
   }
 
@@ -125,8 +132,8 @@ export class GameProtocolCodec implements IProtocolCodec {
 
   // ─── Raw body framing ────────────────────────────────────
 
-  serializeBytes(msgType: number, pbBytes: Uint8Array): ArrayBuffer {
-    const frame = encodeWsFrame(msgType, pbBytes);
+  serializeBytes(msgCmd: number, pbBytes: Uint8Array, msgId: number = 0, flag: number = MsgKind.Push): ArrayBuffer {
+    const frame = encodeWsFrame({ flag, msgCmd, msgId, body: pbBytes });
     return frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength) as ArrayBuffer;
   }
 

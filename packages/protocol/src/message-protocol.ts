@@ -119,7 +119,7 @@ export abstract class MessageProtocol {
   /**
    * 序列化已编码的 pb body bytes（由子类实现帧封装）
    */
-  abstract serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer;
+  abstract serializeBytes(msgCmd: number, pbBytes: Uint8Array, msgId?: number, flag?: number): string | ArrayBuffer;
 
   /**
    * 销毁资源
