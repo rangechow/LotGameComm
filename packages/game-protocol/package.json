@@ -17,31 +17,34 @@
       "require": "./dist/cjs/config.js",
       "default": "./dist/config.js"
     },
-    "./src/proto/netdemo-proto.json": "./src/proto/netdemo-proto.json",
     "./package.json": "./package.json"
   },
   "types": "dist/index.d.ts",
   "scripts": {
     "scan": "node --import tsx scripts/scan-proto.ts",
-    "gen-proto-json": "node --import tsx scripts/gen-proto-json.ts",
-    "codegen": "pnpm scan && pnpm gen-proto-json",
+    "gen-proto": "npx buf generate",
+    "codegen": "pnpm gen-proto && pnpm scan",
     "build": "pnpm codegen && tsc && tsc -p tsconfig.cjs.json && echo '{\"type\":\"commonjs\"}' > dist/cjs/package.json",
     "dev": "tsc --watch",
+    "test": "vitest run",
     "prepublishOnly": "pnpm build"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
-  },
-  "dependencies": {
-    "protobufjs": "^8.0.0"
   },
   "peerDependencies": {
     "@rangechow/game-events": "workspace:*",
     "@rangechow/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@bufbuild/buf": "^1.65.0",
+    "@bufbuild/protoc-gen-es": "^2.11.0",
     "@types/node": "^20.0.0",
     "tsx": "^4.21.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.11.0"
   }
 }

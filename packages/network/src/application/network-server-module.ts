@@ -14,6 +14,23 @@ const MSG_KIND_RESPONSE = 0x01;
 const MSG_KIND_PUSH = 0x02;
 
 /**
+ * 从消息对象中提取消息短名称
+ * 支持 protobuf-es ($typeName: 'pkg.MessageName') 和 protobufjs ($type.name) 两种格式
+ */
+function resolveMessageName(message: any): string | null {
+  // protobuf-es: $typeName = 'netdemomsg.ClickCoordinateRequest'
+  if (message.$typeName && typeof message.$typeName === 'string') {
+    const parts = message.$typeName.split('.');
+    return parts[parts.length - 1];
+  }
+  // protobufjs legacy: $type.name
+  if (message.$type && message.$type.name) {
+    return message.$type.name;
+  }
+  return null;
+}
+
+/**
  * 服务端网络模块配置
  */
 export interface NetworkServerModuleConfig {
@@ -95,11 +112,11 @@ export class NetworkServerModule {
    * @param msgId - 请求/响应关联 ID（响应时回填请求的 msgId）
    */
   sendTo(connectionId: string, msgCmd: number, data: any, msgId?: number): boolean {
-    const isProtoMessage = data && data.$type && data.$type.name;
+    const messageName = data ? resolveMessageName(data) : null;
     const flag = (msgId !== undefined && msgId > 0) ? MSG_KIND_RESPONSE : MSG_KIND_PUSH;
 
     const protocolMessage: ProtocolMessage = {
-      type: isProtoMessage ? data.$type.name : '',
+      type: messageName || '',
       data,
       flag,
       msgCmd,
@@ -121,9 +138,9 @@ export class NetworkServerModule {
    * @param excludeConnectionIds - 排除的连接 ID 列表
    */
   broadcast(msgCmd: number, data: any, excludeConnectionIds?: string[]): void {
-    const isProtoMessage = data && data.$type && data.$type.name;
+    const messageName = data ? resolveMessageName(data) : null;
     const protocolMessage: ProtocolMessage = {
-      type: isProtoMessage ? data.$type.name : '',
+      type: messageName || '',
       data,
       flag: MSG_KIND_PUSH,
       msgCmd,

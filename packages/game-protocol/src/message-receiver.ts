@@ -1,20 +1,22 @@
 /**
  * Message Receiver - Gateway level receive functions
  *
- * Simplified API for receiving protobuf messages with automatic:
- * - WS frame v2 decoding
- * - msgCmd to message name lookup via registry
- * - Protobuf deserialization
- * - Message dispatch to registered handlers
+ * 使用 protobuf-es 强类型 API 进行消息反序列化。
+ * 自动处理:
+ * - WS frame v2 解码
+ * - msgCmd -> schema 查找（通过 registry）
+ * - protobuf-es 反序列化
+ * - 消息分发到注册的 handler
  */
 
-import { decodeWsFrame, WsFrame } from './ws-codec.js';
+import { fromBinary, type MessageShape, type DescMessage } from '@bufbuild/protobuf';
+import { decodeWsFrame, type WsFrame } from './ws-codec.js';
 import { getBindingByMsgCmd, getBinding, type MessageBinding } from './protocol-registry.js';
 
 /**
  * Decoded message with protobuf payload
  */
-export interface ReceivedMessage<T = any> {
+export interface ReceivedMessage<T = unknown> {
   msgCmd: number;
   msgId: number;
   flag: number;
@@ -25,13 +27,13 @@ export interface ReceivedMessage<T = any> {
 /**
  * Message handler type
  */
-export type MessageHandler<T = any> = (payload: T, msgId: number, flag: number) => void;
+export type MessageHandler<T = unknown> = (payload: T, msgId: number, flag: number) => void;
 
 /**
  * Handler registration entry
  */
 type HandlerEntry = {
-  handler: (payload: any, msgId: number, flag: number) => void;
+  handler: (payload: unknown, msgId: number, flag: number) => void;
 };
 
 /**
@@ -45,22 +47,20 @@ const handlers: Map<string, HandlerEntry> = new Map();
 let fallbackHandler: ((msgCmd: number, data: Uint8Array, msgId: number, flag: number) => void) | null = null;
 
 /**
- * Register a message handler by message name
+ * 注册消息处理函数（通过 messageName 字符串）
  *
  * @param messageName - Protobuf message name (e.g., 'ClickCoordinateResponse')
  * @param handler - Callback function with decoded payload, msgId, and flag
  */
-export function register<T = any>(
+export function register<T = unknown>(
   messageName: string,
-  handler: MessageHandler<T>
+  handler: MessageHandler<T>,
 ): void {
-  handlers.set(messageName, { handler: handler as (payload: any, msgId: number, flag: number) => void });
+  handlers.set(messageName, { handler: handler as (payload: unknown, msgId: number, flag: number) => void });
 }
 
 /**
  * Unregister a message handler
- *
- * @param messageName - Protobuf message name to unregister
  */
 export function unregister(messageName: string): void {
   handlers.delete(messageName);
@@ -68,8 +68,6 @@ export function unregister(messageName: string): void {
 
 /**
  * Register a fallback handler for messages without specific handlers
- *
- * @param handler - Callback with msgCmd, raw data, msgId, and flag
  */
 export function registerFallback(handler: (msgCmd: number, data: Uint8Array, msgId: number, flag: number) => void): void {
   fallbackHandler = handler;
@@ -96,7 +94,6 @@ export function receive(data: ArrayBuffer | Uint8Array): void {
     const binding = getBindingByMsgCmd(frame.msgCmd);
 
     if (!binding) {
-      // No binding found, invoke fallback or ignore silently
       if (fallbackHandler) {
         fallbackHandler(frame.msgCmd, frame.body, frame.msgId, frame.flag);
       }
@@ -106,15 +103,14 @@ export function receive(data: ArrayBuffer | Uint8Array): void {
     // Check if handler is registered
     const handlerEntry = handlers.get(binding.messageName);
     if (!handlerEntry) {
-      // No handler registered, invoke fallback or ignore silently
       if (fallbackHandler) {
         fallbackHandler(frame.msgCmd, frame.body, frame.msgId, frame.flag);
       }
       return;
     }
 
-    // Decode body as protobuf using binding's message type
-    const decodedPayload = decodePayloadWithBinding(frame.body, binding);
+    // 使用 protobuf-es fromBinary 解码
+    const decodedPayload = fromBinary(binding.schema, frame.body);
 
     // Call handler with decoded payload, msgId, and flag
     handlerEntry.handler(decodedPayload, frame.msgId, frame.flag);
@@ -124,41 +120,30 @@ export function receive(data: ArrayBuffer | Uint8Array): void {
 }
 
 /**
- * Decode payload using binding's message type
- */
-function decodePayloadWithBinding(body: Uint8Array, binding: MessageBinding): any {
-  const message = binding.messageType.decode(body);
-  return binding.messageType.toObject(message);
-}
-
-/**
- * Receive and decode a specific message type (one-time)
+ * Receive and decode a specific message type (one-time, 强类型)
  *
+ * @param schema - protobuf-es GenMessage schema
  * @param data - Binary data (ArrayBuffer or Uint8Array)
- * @param messageName - Expected protobuf message name
  * @returns Decoded payload or null if message doesn't match
  */
-export function receiveOnce<T = any>(
+export function receiveOnce<T extends DescMessage>(
+  schema: T,
   data: ArrayBuffer | Uint8Array,
-  messageName: string
-): T | null {
+): MessageShape<T> | null {
   try {
     const frame: WsFrame = decodeWsFrame(data);
 
-    // Get binding to find expected msgCmd
-    const binding = getBinding(messageName);
+    const binding = getBinding(schema.name);
     if (!binding) {
-      console.warn(`[receiveOnce] No binding for ${messageName}`);
+      console.warn(`[receiveOnce] No binding for ${schema.name}`);
       return null;
     }
 
-    // Check if msgCmd matches
     if (frame.msgCmd !== binding.msgCmd) {
       return null;
     }
 
-    // Decode body as protobuf
-    return decodePayloadWithBinding(frame.body, binding) as T;
+    return fromBinary(schema, frame.body) as MessageShape<T>;
   } catch (err) {
     console.error('[receiveOnce] Failed:', err);
     return null;
@@ -167,9 +152,6 @@ export function receiveOnce<T = any>(
 
 /**
  * Decode WS frame only (get frame info without protobuf decoding)
- *
- * @param data - Binary data (ArrayBuffer or Uint8Array)
- * @returns Decoded frame or null if decode fails
  */
 export function peekFrame(data: ArrayBuffer | Uint8Array): WsFrame | null {
   try {
@@ -181,9 +163,6 @@ export function peekFrame(data: ArrayBuffer | Uint8Array): WsFrame | null {
 
 /**
  * Get message name from raw data (without decoding payload)
- *
- * @param data - Binary data (ArrayBuffer or Uint8Array)
- * @returns Message name or null if unknown
  */
 export function getMessageNameFromData(data: ArrayBuffer | Uint8Array): string | null {
   try {

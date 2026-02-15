@@ -1,16 +1,17 @@
 /**
- * GameProtocolCodec - IProtocolCodec implementation backed by protobuf + WS frame v2 encoding.
+ * GameProtocolCodec - IProtocolCodec implementation backed by protobuf-es + WS frame v2 encoding.
  *
  * Bridges the generic @rangechow/protocol codec interface with the game-specific
  * protocol registry and WS binary frame format defined in this package.
  *
  * Responsibilities:
- *  - Serialize ProtocolMessage -> binary WS frame v2 (protobuf body)
+ *  - Serialize ProtocolMessage -> binary WS frame v2 (protobuf-es body)
  *  - Deserialize binary WS frame v2 -> ProtocolMessage
  *  - Delegate message-type resolution to protocol-registry
  *  - Report errors through an optional IEventBus<ProtocolEvents>
  */
 
+import { create, toBinary, fromBinary } from '@bufbuild/protobuf';
 import type { IProtocolCodec, ProtocolMessage, ProtocolType, ProtocolEvents } from '@rangechow/protocol';
 import type { IEventBus } from '@rangechow/game-events';
 import { encodeWsFrame, decodeWsFrame, MsgKind } from './ws-codec.js';
@@ -26,25 +27,15 @@ export class GameProtocolCodec implements IProtocolCodec {
   // ─── Core codec operations ────────────────────────────────
 
   serialize(message: ProtocolMessage): ArrayBuffer {
-    // If data is a protobuf.Message instance (has $type), use its type name and encode directly
-    const data = message.data;
-    const isProtoMessage = data && data.$type && data.$type.name;
-
-    const messageName = isProtoMessage ? data.$type.name : message.type;
+    const messageName = message.type;
     const binding = getBinding(messageName);
     if (!binding) {
       throw new Error(`[GameProtocolCodec] No binding found for message type: ${messageName}`);
     }
 
-    let pbBytes: Uint8Array;
-    if (isProtoMessage) {
-      // Already a protobuf Message instance, encode directly
-      pbBytes = binding.messageType.encode(data).finish();
-    } else {
-      // Plain object, create message first then encode
-      const msg = binding.messageType.create(data || {});
-      pbBytes = binding.messageType.encode(msg).finish();
-    }
+    // 使用 protobuf-es create + toBinary 编码
+    const msg = create(binding.schema, (message.data || {}) as Record<string, unknown>);
+    const pbBytes = toBinary(binding.schema, msg);
 
     const flag = message.flag ?? MsgKind.Push;
     const msgCmd = message.msgCmd ?? binding.msgCmd;
@@ -68,12 +59,12 @@ export class GameProtocolCodec implements IProtocolCodec {
       );
     }
 
-    const decoded = binding.messageType.decode(frame.body);
-    const plainObj = binding.messageType.toObject(decoded);
+    // 使用 protobuf-es fromBinary 解码
+    const decoded = fromBinary(binding.schema, frame.body);
 
     return {
       type: binding.messageName,
-      data: plainObj,
+      data: decoded,
       timestamp: Date.now(),
       flag: frame.flag,
       msgCmd: frame.msgCmd,

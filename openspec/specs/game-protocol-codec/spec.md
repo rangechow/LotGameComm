@@ -1,125 +1,76 @@
+# game-protocol-codec Specification
+
 ## Purpose
 
-GameProtocolCodec bridges the protocol and game-protocol layers, providing protobuf-based serialization/deserialization over the WS frame format. It implements IProtocolCodec for use by NetworkModule.
+GameProtocolCodec bridges the protocol and game-protocol layers, providing protobuf-es-based serialization/deserialization over the WS frame format. It implements IProtocolCodec for use by NetworkModule.
+
 ## Requirements
-### Requirement: GameProtocolCodec implements IProtocolCodec
-`@rangechow/game-protocol` SHALL export a `GameProtocolCodec` class that implements the `IProtocolCodec` interface from `@rangechow/protocol`. The `serialize()` method SHALL accept a `ProtocolMessage` whose `data` field is a `protobuf.Message` instance. It SHALL extract the message name from `data.$type.name` (falling back to `message.type` for backward compatibility), look up the binding from the protocol-registry, encode the protobuf message, and return an `ArrayBuffer` containing a valid WS frame v2. The `ProtocolMessage` SHALL carry `msgCmd`, `msgId`, and `flag` fields which SHALL be written into the frame header.
 
-#### Scenario: Serialize a protobuf Message instance with v2 frame
-- **WHEN** `serialize()` is called with a `ProtocolMessage` whose `data` is a `protobuf.Message` instance with `data.$type.name === 'ClickCoordinateRequest'`, and `msgId=1`, `flag=MsgKind.Request`
-- **THEN** the method SHALL use `data.$type.name` to look up the binding and obtain `msgCmd`
-- **AND** SHALL encode the message using `binding.messageType.encode(data).finish()`
-- **AND** SHALL return an `ArrayBuffer` containing a valid WS frame v2 with the correct `flag`, `msgCmd`, `msgId`
+### Requirement: GameProtocolCodec uses protobuf-es API
 
-#### Scenario: Serialize with unregistered message type
-- **WHEN** `serialize()` is called with a `ProtocolMessage` whose type is not registered in the protocol-registry
-- **THEN** the method SHALL throw an Error indicating the message type is not registered
+`GameProtocolCodec` SHALL use `create()`, `toBinary()`, `fromBinary()` from `@bufbuild/protobuf` instead of protobufjs `encode/decode/create/toObject`.
 
-#### Scenario: Deserialize a WS frame v2
-- **WHEN** `deserialize()` is called with an `ArrayBuffer` containing a valid WS frame v2
-- **THEN** the method SHALL return a `ProtocolMessage` with `type` set to the protobuf message name, `data` set to the decoded plain object, and `msgCmd`, `msgId`, `flag` fields populated from the frame header
+- `serialize()` SHALL use `create(binding.schema, data)` + `toBinary(binding.schema, msg)` for encoding
+- `deserialize()` SHALL use `fromBinary(binding.schema, bytes)` for decoding
+- `binding.schema` SHALL be a `DescMessage` from protobuf-es
 
-#### Scenario: Deserialize invalid frame
-- **WHEN** `deserialize()` is called with data that is not a valid WS frame (bad magic, truncated, etc.)
-- **THEN** the method SHALL throw an Error
+#### Scenario: Serialize with protobuf-es
+- **WHEN** `serialize()` is called with a ProtocolMessage whose `type` is `'ClickCoordinateRequest'`
+- **THEN** it SHALL look up the binding by message name
+- **AND** SHALL use `create(binding.schema, data)` to create the message
+- **AND** SHALL use `toBinary(binding.schema, msg)` to encode
+- **AND** SHALL return an ArrayBuffer containing a valid WS frame v2
 
-### Requirement: GameProtocolCodec serializeBytes for raw body framing
-`serializeBytes(msgCmd: number, pbBytes: Uint8Array, msgId?: number, flag?: number)` SHALL accept a numeric msgCmd, pre-encoded protobuf body bytes, and optional msgId and flag. It SHALL wrap them with the WS frame v2 header and return the resulting `ArrayBuffer`. It SHALL NOT perform any protobuf encode/decode operations. If `msgId` is not provided, it SHALL default to 0. If `flag` is not provided, it SHALL default to `MsgKind.Push`.
+#### Scenario: Deserialize with protobuf-es
+- **WHEN** `deserialize()` is called with a valid WS frame v2
+- **THEN** it SHALL decode the frame header to get msgCmd
+- **AND** SHALL look up binding by msgCmd
+- **AND** SHALL use `fromBinary(binding.schema, body)` to decode
+- **AND** SHALL return a ProtocolMessage with typed `data`
 
-#### Scenario: Frame pre-encoded pb body with v2 header
-- **WHEN** `serializeBytes(0x0001, pbBytes, 5, MsgKind.Request)` is called
-- **THEN** the method SHALL return an `ArrayBuffer` containing a valid WS frame v2 with msgCmd=0x0001, msgId=5, flag=MsgKind.Request
+### Requirement: message-sender 强类型 API
 
-#### Scenario: serializeBytes with defaults
-- **WHEN** `serializeBytes(0x0001, pbBytes)` is called without msgId or flag
-- **THEN** the method SHALL return an `ArrayBuffer` with msgId=0 and flag=MsgKind.Push
+`message-sender.ts` SHALL export `sendMsg<T>(schema, data, flag?, msgId?)` 强类型发送函数。
 
-### Requirement: GameProtocolCodec serializeAndEmit wraps serialize with error handling
-`serializeAndEmit()` SHALL call `serialize()` and return the result. If `serialize()` throws, it SHALL emit a `'protocol-error'` event via the event bus (if provided) and return `null`.
+- `sendMsg()` SHALL accept a `DescMessage` schema and strongly-typed data
+- SHALL also export `sendByName(messageName, data, flag?, msgId?)` for backwards compatibility
+- SHALL also export `createMsg<T>(schema, data?)` for creating messages without sending
 
-#### Scenario: Successful serializeAndEmit
-- **WHEN** `serializeAndEmit()` is called with a valid message
-- **THEN** it SHALL return the `ArrayBuffer` from `serialize()`
+#### Scenario: 强类型发送
+- **WHEN** `sendMsg(TextRequestSchema, { text: 'hello' })` is called
+- **THEN** SHALL look up binding by `schema.name`
+- **AND** SHALL encode using `toBinary(schema, data)`
+- **AND** SHALL return a Uint8Array containing a valid WS frame v2
 
-#### Scenario: Failed serializeAndEmit
-- **WHEN** `serializeAndEmit()` is called with a message that causes `serialize()` to throw
-- **THEN** it SHALL return `null` and emit `'protocol-error'` on the event bus
+### Requirement: message-receiver 强类型 API
 
-### Requirement: GameProtocolCodec receiveAndDeserialize wraps deserialize with error handling
-`receiveAndDeserialize()` SHALL call `deserialize()` and return the result. If `deserialize()` throws, it SHALL emit a `'protocol-error'` event and return `null`.
+`message-receiver.ts` SHALL export `receiveOnce<T>(schema, data)` for one-time typed message decoding.
 
-#### Scenario: Successful receiveAndDeserialize
-- **WHEN** `receiveAndDeserialize()` is called with valid WS frame data
-- **THEN** it SHALL return the decoded `ProtocolMessage`
+- `receive()` SHALL use `fromBinary(binding.schema, frame.body)` to decode
+- `receiveOnce<T>()` SHALL accept a schema and return `MessageShape<T> | null`
 
-#### Scenario: Failed receiveAndDeserialize
-- **WHEN** `receiveAndDeserialize()` is called with invalid data
-- **THEN** it SHALL return `null` and emit `'protocol-error'`
+#### Scenario: 接收并解码
+- **WHEN** `receive(data)` is called with binary WS frame data
+- **THEN** SHALL decode the frame, look up binding, and dispatch decoded payload to handler
 
-### Requirement: GameProtocolCodec getFormat returns protobuf
-`getFormat()` SHALL return `'protobuf'`.
+### Requirement: index.ts re-exports
 
-#### Scenario: Query format
-- **WHEN** `getFormat()` is called
-- **THEN** it SHALL return the string `'protobuf'`
+`index.ts` SHALL re-export:
+- All generated Schemas (e.g., `TextRequestSchema`, `ClickCoordinateRequestSchema`, ...)
+- All generated Types (e.g., `TextRequest`, `ClickCoordinateResponse`, ...)
+- `create`, `toBinary`, `fromBinary` from `@bufbuild/protobuf`
+- `msgSchemaMap` from `msg-schema-map.ts`
 
-### Requirement: GameProtocolCodec validate checks registry binding
-`validate()` SHALL return `true` if the message's `type` field has a corresponding binding in the protocol-registry, `false` otherwise.
+#### Scenario: 使用者导入
+- **WHEN** a consumer imports from `@rangechow/game-protocol`
+- **THEN** SHALL be able to `import { TextRequestSchema, type TextRequest, create, toBinary, fromBinary }`
+- **AND** SHALL be able to use `create(TextRequestSchema, { text: 'hello' })` with full type safety
 
-#### Scenario: Valid message type
-- **WHEN** `validate()` is called with a ProtocolMessage whose `type` is registered
-- **THEN** it SHALL return `true`
+### Requirement: GameProtocolCodec serializeBytes unchanged
+`serializeBytes(msgCmd, pbBytes, msgId?, flag?)` API SHALL remain unchanged.
 
-#### Scenario: Unknown message type
-- **WHEN** `validate()` is called with a ProtocolMessage whose `type` is not registered
-- **THEN** it SHALL return `false`
+### Requirement: Error handling unchanged
+`serializeAndEmit()` and `receiveAndDeserialize()` error handling pattern SHALL remain unchanged.
 
-### Requirement: GameProtocolCodec constructor accepts optional event bus
-The constructor SHALL accept an optional `IEventBus<ProtocolEvents>` parameter for error event emission.
-
-#### Scenario: Construct with event bus
-- **WHEN** `GameProtocolCodec` is constructed with an event bus
-- **THEN** protocol errors SHALL be emitted on that event bus
-
-#### Scenario: Construct without event bus
-- **WHEN** `GameProtocolCodec` is constructed without an event bus
-- **THEN** protocol errors SHALL be logged to console without throwing
-
-### Requirement: getMessageType exports protobuf Type from registry
-`@rangechow/game-protocol` SHALL export a `getMessageType(messageName: string): protobuf.Type` function. It SHALL look up the binding by message name in the protocol-registry and return the `protobuf.Type` object. If the message name is not registered, it SHALL throw an Error.
-
-#### Scenario: Get registered message type
-- **WHEN** `getMessageType('ClickCoordinateRequest')` is called after protocol registry initialization
-- **THEN** it SHALL return the `protobuf.Type` for `ClickCoordinateRequest`
-- **AND** calling `.create()` on the returned Type SHALL produce a valid `protobuf.Message` with `$type.name === 'ClickCoordinateRequest'`
-
-#### Scenario: Get unregistered message type
-- **WHEN** `getMessageType('NonExistentMessage')` is called
-- **THEN** it SHALL throw an Error indicating the message is not registered
-
-### Requirement: IProtocolCodec interface includes serializeBytes
-`IProtocolCodec` interface from `@rangechow/protocol` SHALL declare a `serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer` method for frame-level wrapping of pre-encoded body bytes.
-
-#### Scenario: Interface declaration
-- **WHEN** inspecting the `IProtocolCodec` interface
-- **THEN** `serializeBytes(msgType: number, pbBytes: Uint8Array): string | ArrayBuffer` SHALL be declared
-
-### Requirement: game-protocol peerDependency on protocol
-`@rangechow/game-protocol` package.json SHALL declare `@rangechow/protocol` as a peerDependency.
-
-#### Scenario: Dependency declaration
-- **WHEN** inspecting game-protocol's package.json
-- **THEN** `@rangechow/protocol` SHALL appear in `peerDependencies`
-
-### Requirement: WsMsgCmd values use uint32 encoding
-
-`WsMsgCmd` constant values SHALL use the `0xSSTPNNNN` uint32 encoding scheme instead of the previous sequential uint16 values. For lobby client-server messages, values SHALL start at `0x01100000`.
-
-#### Scenario: WsMsgCmd values
-- **WHEN** accessing `WsMsgCmd.CLICK_COORDINATE_REQ`
-- **THEN** it SHALL be a number in the `0x011000xx` range (not the old `0x0200`)
-
-#### Scenario: WsMsgCmd key naming unchanged
-- **WHEN** accessing WsMsgCmd keys
-- **THEN** they SHALL follow the `XXX_REQ` / `XXX_RESP` naming convention (unchanged from previous)
-
+### Requirement: getFormat returns protobuf
+`getFormat()` SHALL continue to return `'protobuf'`.

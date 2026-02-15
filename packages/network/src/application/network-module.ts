@@ -38,6 +38,23 @@ const MSG_KIND_REQUEST = 0x00;
 const MSG_KIND_RESPONSE = 0x01;
 
 /**
+ * 从消息对象中提取消息短名称
+ * 支持 protobuf-es ($typeName: 'pkg.MessageName') 和 protobufjs ($type.name) 两种格式
+ */
+function resolveMessageName(message: any): string | null {
+  // protobuf-es: $typeName = 'netdemomsg.ClickCoordinateRequest'
+  if (message.$typeName && typeof message.$typeName === 'string') {
+    const parts = message.$typeName.split('.');
+    return parts[parts.length - 1];
+  }
+  // protobufjs legacy: $type.name
+  if (message.$type && message.$type.name) {
+    return message.$type.name;
+  }
+  return null;
+}
+
+/**
  * 网络模块
  *
  * 薄 Facade 层，通过组合 IEventBus、IProtocolCodec 提供完整的网络通信能力。
@@ -155,7 +172,7 @@ export class NetworkModule {
   /**
    * 发送 protobuf 消息
    *
-   * @param message - 通过 protobuf.Type.create() 创建的 Message 实例
+   * @param message - 通过 create(Schema, data) 创建的 protobuf-es Message 实例
    * @param flag - 消息方向标志 (MsgKind)
    * @param msgId - 请求/响应关联 ID
    */
@@ -165,13 +182,14 @@ export class NetworkModule {
       return false;
     }
 
-    if (!message || !message.$type || !message.$type.name) {
-      console.warn('[NetworkModule] 无法发送消息: message 缺少 $type 信息，请使用 Type.create() 创建消息');
+    const messageName = message ? resolveMessageName(message) : null;
+    if (!messageName) {
+      console.warn('[NetworkModule] 无法发送消息: message 缺少类型信息，请使用 create(Schema, data) 创建消息');
       return false;
     }
 
     const protocolMessage: ProtocolMessage = {
-      type: message.$type.name,
+      type: messageName,
       data: message,
       flag,
       msgId,
@@ -252,9 +270,9 @@ export class NetworkModule {
       this.pendingRequests.set(msgId, { resolve, reject, timer });
 
       // Build and send ProtocolMessage
-      const isProtoMessage = data && data.$type && data.$type.name;
+      const messageName = data ? resolveMessageName(data) : null;
       const protocolMessage: ProtocolMessage = {
-        type: isProtoMessage ? data.$type.name : '',
+        type: messageName || '',
         data,
         flag: MSG_KIND_REQUEST,
         msgCmd,
