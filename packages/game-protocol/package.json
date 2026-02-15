@@ -11,6 +11,13 @@
       "require": "./dist/cjs/index.js",
       "default": "./dist/index.js"
     },
+    "./src/config.js": {
+      "types": "./dist/config.d.ts",
+      "import": "./dist/config.js",
+      "require": "./dist/cjs/config.js",
+      "default": "./dist/config.js"
+    },
+    "./src/proto/netdemo-proto.json": "./src/proto/netdemo-proto.json",
     "./package.json": "./package.json"
   },
   "types": "dist/index.d.ts",
