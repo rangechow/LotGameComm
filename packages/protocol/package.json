@@ -8,18 +8,19 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
+      "require": "./dist/cjs/index.js",
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc --build",
+    "build": "tsc --build && tsc -p tsconfig.cjs.json && echo '{\"type\":\"commonjs\"}' > dist/cjs/package.json",
     "dev": "tsc --build --watch",
     "clean": "rm -rf dist",
     "prepublishOnly": "pnpm build"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@rangechow/game-events": "workspace:*"
   },
   "publishConfig": {
