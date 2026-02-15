@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "pnpm --filter @rangechow/game-events build && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && pnpm --filter @rangechow/auth build && pnpm --filter @rangechow/network build",
+    "build:proto": "pnpm --filter @rangechow/game-protocol scan && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && rm -rf ../NetDemo/temp/programming/packer-driver",
     "build:protocol": "pnpm --filter @rangechow/protocol build",
     "build:game-protocol": "pnpm --filter @rangechow/game-protocol build",
     "build:network": "pnpm --filter @rangechow/network build",

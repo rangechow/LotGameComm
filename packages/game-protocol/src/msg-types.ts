@@ -3,8 +3,8 @@
 // 客户端 <-> 服务端 共享的 WS 命令码 (uint32)
 
 export const WsMsgCmd = {
-  CLICK_COORDINATE_REQ        : 0x0001,  // ClickCoordinateRequest
-  CLICK_COORDINATE_RESP       : 0x0002,  // ClickCoordinateResponse
+  CLICK_COORDINATE_REQ        : 0x0200,  // ClickCoordinateRequest
+  CLICK_COORDINATE_RESP       : 0x0201,  // ClickCoordinateResponse
 } as const;
 
 export type WsMsgCmdValue = (typeof WsMsgCmd)[keyof typeof WsMsgCmd];

@@ -7,6 +7,33 @@ Shared packages for game development (client and server).
 - `@rangechow/game-protocol` - Network protocol type definitions
 - `@rangechow/game-events` - Event system with type-safe EventEmitter
 
+## Build Scripts
+
+### `pnpm build`
+
+Build all packages in dependency order.
+
+### `pnpm build:proto`
+
+Protocol change workflow — when you add or modify `.proto` files or `msg-types.ts`:
+
+```bash
+pnpm build:proto
+```
+
+This command runs the following pipeline:
+
+1. **scan** — Scan `.proto` files, auto-generate/update `src/msg-types.ts` (new messages start at `0x0200`, existing values are preserved)
+2. **build game-protocol** — Compile `src/` → `dist/` (ESM + CJS)
+3. **build protocol** — Compile the server protocol package
+4. **clean Cocos Creator cache** — Remove `NetDemo/temp/programming/packer-driver` to force re-bundle
+
+After running this, refresh the Cocos Creator preview (or reopen the project) to pick up the changes.
+
+### `pnpm build:all`
+
+Build all packages (unordered, via `pnpm -r build`).
+
 ## Game Protocol
 
 ### Proto Directory Structure
