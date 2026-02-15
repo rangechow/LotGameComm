@@ -16,6 +16,8 @@ export const ServiceId = {
   SYSTEM: 0x00,
   /** Lobby service (SS=0x01) */
   LOBBY: 0x01,
+  /** Room service (SS=0x02) */
+  ROOM: 0x02,
 } as const;
 
 export type ServiceIdValue = (typeof ServiceId)[keyof typeof ServiceId];
