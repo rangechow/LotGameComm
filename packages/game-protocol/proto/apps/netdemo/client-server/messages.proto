@@ -1,6 +1,14 @@
 syntax = "proto3";
 package netdemomsg;
 
+message TextRequest {
+  string text = 1;
+}
+
+message TextResponse {
+  string text = 1;
+}
+
 message ClickCoordinateRequest {
   int32 x = 1;
   int32 y = 2;
@@ -8,4 +16,12 @@ message ClickCoordinateRequest {
 
 message ClickCoordinateResponse {
   int32 ret = 1;
+}
+
+message MultiplyRequest {
+  int32 value = 1;
+}
+
+message MultiplyResponse {
+  int32 result = 1;
 }

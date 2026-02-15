@@ -1,20 +1,28 @@
 #!/usr/bin/env node
 
 /**
- * Prot Proto Scanner
+ * Proto Protocol Scanner — uint32 encoding
  *
- * Scans proto files, extracts message definitions, and generates WsMsgType bindings.
- * Auto-assigns msgType IDs for new messages.
+ * Scans proto files, extracts message definitions, and generates:
+ *   1. src/msg-types.ts   — WsMsgCmd constant object
+ *   2. src/msg-cmd-map.ts — msgCmd → messageName mapping
+ *
+ * uint32 layout: 0xSSTPNNNN
+ *   SS   = Service ID      (--serviceId, default 0x01)
+ *   T    = Protocol Type   (--protocolType, default 1)
+ *   P    = Reserved (0)
+ *   NNNN = Auto-increment sequence
  *
  * Usage:
  *   node scripts/scan-proto.ts [options]
  *
  * Options:
- *   --gameId <id>     Game ID (default: netdemo)
- *   --proto <path>    Path to proto file
- *   --output <path>   Output file path (default: src/msg-types.ts)
- *   --prefix <hex>    Starting msgType for auto-assigned messages (default: 0x0200)
- *   --dry-run         Print changes without writing file
+ *   --gameId <id>            Game ID (default: netdemo)
+ *   --proto <path>           Path to proto file
+ *   --output <path>          Output file path for msg-types.ts (default: src/msg-types.ts)
+ *   --serviceId <hex>        Service ID in hex (default: 0x01)
+ *   --protocolType <0|1>     Protocol type (default: 1)
+ *   --dry-run                Print changes without writing file
  */
 
 import * as fs from 'fs';
@@ -29,16 +37,21 @@ interface ScanOptions {
   gameId: string;
   protoPath: string;
   outputPath: string;
-  autoMsgTypeStart: number;
+  mapOutputPath: string;
+  serviceId: number;
+  protocolType: number;
   dryRun: boolean;
 }
 
 function parseArgs(args: string[]): ScanOptions {
+  const defaultOutput = path.resolve(__dirname, '../src/msg-types.ts');
   const options: ScanOptions = {
     gameId: 'netdemo',
     protoPath: path.resolve(__dirname, '../proto/apps/netdemo/client-server/messages.proto'),
-    outputPath: path.resolve(__dirname, '../src/msg-types.ts'),
-    autoMsgTypeStart: 0x0200,
+    outputPath: defaultOutput,
+    mapOutputPath: path.resolve(__dirname, '../src/msg-cmd-map.ts'),
+    serviceId: 0x01,
+    protocolType: 1,
     dryRun: false,
   };
 
@@ -53,9 +66,13 @@ function parseArgs(args: string[]): ScanOptions {
         break;
       case '--output':
         options.outputPath = path.resolve(args[++i]);
+        options.mapOutputPath = path.resolve(path.dirname(options.outputPath), 'msg-cmd-map.ts');
         break;
-      case '--prefix':
-        options.autoMsgTypeStart = parseInt(args[++i], 0);
+      case '--serviceId':
+        options.serviceId = parseInt(args[++i], 16);
+        break;
+      case '--protocolType':
+        options.protocolType = parseInt(args[++i], 10);
         break;
       case '--dry-run':
         options.dryRun = true;
@@ -64,7 +81,8 @@ function parseArgs(args: string[]): ScanOptions {
       case '-h':
         printHelp();
         process.exit(0);
-        default:
+        break;
+      default:
         if (arg.startsWith('-')) {
           console.error(`Unknown option: ${arg}`);
           process.exit(1);
@@ -77,20 +95,21 @@ function parseArgs(args: string[]): ScanOptions {
 
 function printHelp(): void {
   console.log(`
-Protobuf Protocol Scanner
+Protobuf Protocol Scanner (uint32 encoding)
 
 Usage: node scan-proto.ts [options]
 
 Options:
-  --gameId <id>     Game ID (default: netdemo)
-  --proto <path>    Path to proto file
-  --output <path>   Output file path (default: src/msg-types.ts)
-  --prefix <hex>    Starting msgType for auto-assigned messages (default: 0x0100)
-  --dry-run         Print changes without writing file
-  --help, -h        Show this help message
+  --gameId <id>            Game ID (default: netdemo)
+  --proto <path>           Path to proto file
+  --output <path>          Output file path (default: src/msg-types.ts)
+  --serviceId <hex>        Service ID in hex, e.g. 01 (default: 01)
+  --protocolType <0|1>     Protocol type (default: 1)
+  --dry-run                Print changes without writing file
+  --help, -h               Show this help message
 
 Example:
-  node scan-proto.ts --gameId netdemo --dry-run
+  node scan-proto.ts --serviceId 01 --protocolType 1 --dry-run
   node scan-proto.ts --output ./src/msg-types.ts
 `);
 }
@@ -104,7 +123,6 @@ function parseProtoFile(protoPath: string): string[] {
   }
 
   const root = protobuf.loadSync(protoPath);
-  const packagePath = path.basename(protoPath, '.proto');
   const packageName = root.nested ? Object.keys(root.nested)[0] : null;
 
   if (!packageName) {
@@ -116,7 +134,6 @@ function parseProtoFile(protoPath: string): string[] {
     return [];
   }
 
-  // Extract message names
   const messages: string[] = [];
   for (const key of Object.keys(pkg.nested)) {
     const nested = pkg.nested[key];
@@ -126,35 +143,6 @@ function parseProtoFile(protoPath: string): string[] {
   }
 
   return messages.sort();
-}
-
-/**
- * Parse existing msg-types.ts file
- */
-interface ExistingType {
-  key: string;
-  value: number;
-}
-
-function parseExistingMsgTypes(filePath: string): Map<string, number> {
-  const existing = new Map<string, number>();
-
-  if (!fs.existsSync(filePath)) {
-    return existing;
-  }
-
-  const content = fs.readFileSync(filePath, 'utf-8');
-
-  // Match pattern: KEY : 0xHHHH, (with optional spaces around colon)
-  const regex = /(\w+)\s*:\s*(0x[0-9a-fA-F]+|\d+)/g;
-  let match;
-
-  while ((match = regex.exec(content)) !== null) {
-    const [, key, value] = match;
-    existing.set(key, parseInt(value, 0));
-  }
-
-  return existing;
 }
 
 /**
@@ -171,22 +159,10 @@ function messageNameToWsKey(messageName: string): string {
 }
 
 /**
- * Find the first available auto-assigned msgType gap
+ * Format a number as 8-digit zero-padded hex
  */
-function findNextAutoMsgType(existing: Map<string, number>, autoStart: number): number {
-  const autoValues = Array.from(existing.values())
-    .filter(v => v >= autoStart)
-    .sort((a, b) => a - b);
-
-  let next = autoStart;
-  for (const v of autoValues) {
-    if (v === next) {
-      next++;
-    } else if (v > next) {
-      return next;
-    }
-  }
-  return next;
+function formatHex(value: number): string {
+  return '0x' + (value >>> 0).toString(16).padStart(8, '0');
 }
 
 /**
@@ -194,15 +170,13 @@ function findNextAutoMsgType(existing: Map<string, number>, autoStart: number): 
  */
 function generateMsgTypesFile(bindings: Array<{key: string; value: number; messageName: string}>): string {
   const entries = bindings.map(b => {
-    const hex = b.value < 0x100 ? `0x${b.value.toString(16).padStart(2, '0')}` :
-                 b.value < 0x10000 ? `0x${b.value.toString(16).padStart(4, '0')}` :
-                 b.value.toString();
-    return `  ${b.key.padEnd(28)}: ${hex},  // ${b.messageName}`;
+    return `  ${b.key.padEnd(28)}: ${formatHex(b.value)},  // ${b.messageName}`;
   }).join('\n');
 
   return `// Auto-generated by protocol scanner
 // Do NOT edit manually - run: node scripts/scan-proto.ts
 // 客户端 <-> 服务端 共享的 WS 命令码 (uint32)
+// Layout: 0xSSTPNNNN  (SS=ServiceId, T=ProtocolType, P=Reserved, NNNN=Sequence)
 
 export const WsMsgCmd = {
 ${entries}
@@ -213,71 +187,86 @@ export type WsMsgCmdValue = (typeof WsMsgCmd)[keyof typeof WsMsgCmd];
 }
 
 /**
+ * Generate msg-cmd-map.ts content
+ */
+function generateMsgCmdMapFile(bindings: Array<{key: string; value: number; messageName: string}>): string {
+  const entries = bindings.map(b => {
+    return `  ${formatHex(b.value)}: '${b.messageName}',`;
+  }).join('\n');
+
+  return `// Auto-generated by protocol scanner
+// Do NOT edit manually - run: node scripts/scan-proto.ts
+// msgCmd (uint32) -> protobuf message name mapping
+
+export const msgCmdToMessageName: Record<number, string> = {
+${entries}
+};
+`;
+}
+
+/**
  * Main scan and generate function
  */
 function scanAndGenerate(options: ScanOptions): void {
   console.log(`[ProtoScanner] Scanning proto file: ${options.protoPath}`);
+  console.log(`[ProtoScanner] ServiceId=0x${options.serviceId.toString(16).padStart(2, '0')}, ProtocolType=${options.protocolType}`);
 
   // Parse proto messages
   const messages = parseProtoFile(options.protoPath);
   console.log(`[ProtoScanner] Found ${messages.length} message definitions:`);
   messages.forEach(m => console.log(`  - ${m}`));
 
-  // Parse existing msg-types
-  const existing = parseExistingMsgTypes(options.outputPath);
-  console.log(`[ProtoScanner] Found ${existing.size} existing msgType bindings`);
+  // Build base value: (serviceId << 24) | (protocolType << 20)
+  const base = ((options.serviceId & 0xFF) << 24) | ((options.protocolType & 0x0F) << 20);
+  console.log(`[ProtoScanner] Base value: ${formatHex(base)}`);
 
-  // Generate new bindings
+  // Generate bindings with sequential IDs
   const bindings: Array<{key: string; value: number; messageName: string}> = [];
-  let nextAutoMsgType = findNextAutoMsgType(existing, options.autoMsgTypeStart);
+  let seq = 0;
 
-  // For each message, determine its msgType
   for (const messageName of messages) {
     const key = messageNameToWsKey(messageName);
-
-    if (existing.has(key)) {
-      // Use existing msgType
-      bindings.push({
-        key,
-        value: existing.get(key)!,
-        messageName,
-      });
-    } else {
-      // Auto-assign new msgType
-      console.log(`[ProtoScanner] Auto-assigning msgType 0x${nextAutoMsgType.toString(16)} -> ${key} (${messageName})`);
-      bindings.push({
-        key,
-        value: nextAutoMsgType++,
-        messageName,
-      });
-    }
+    const value = (base | seq) >>> 0;
+    bindings.push({ key, value, messageName });
+    seq++;
   }
 
-  // Sort by msgType for better organization
+  // Sort by value
   bindings.sort((a, b) => a.value - b.value);
 
-  // Generate output
-  const content = generateMsgTypesFile(bindings);
+  // Generate msg-types.ts
+  const msgTypesContent = generateMsgTypesFile(bindings);
+
+  // Generate msg-cmd-map.ts
+  const msgCmdMapContent = generateMsgCmdMapFile(bindings);
 
   if (options.dryRun) {
-    console.log('\n[Dry Run] Generated content:');
+    console.log('\n[Dry Run] Generated msg-types.ts:');
     console.log('---');
-    console.log(content);
+    console.log(msgTypesContent);
+    console.log('---');
+    console.log('\n[Dry Run] Generated msg-cmd-map.ts:');
+    console.log('---');
+    console.log(msgCmdMapContent);
     console.log('---');
   } else {
-    // Ensure output directory exists
-    const outputDir = path.dirname(options.outputPath);
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, { recursive: true });
+    // Ensure output directories exist
+    for (const outPath of [options.outputPath, options.mapOutputPath]) {
+      const outputDir = path.dirname(outPath);
+      if (!fs.existsSync(outputDir)) {
+        fs.mkdirSync(outputDir, { recursive: true });
+      }
     }
 
-    fs.writeFileSync(options.outputPath, content, 'utf-8');
+    fs.writeFileSync(options.outputPath, msgTypesContent, 'utf-8');
     console.log(`[ProtoScanner] Generated ${options.outputPath}`);
+
+    fs.writeFileSync(options.mapOutputPath, msgCmdMapContent, 'utf-8');
+    console.log(`[ProtoScanner] Generated ${options.mapOutputPath}`);
   }
 
   console.log(`[ProtoScanner] Total bindings: ${bindings.length}`);
-  console.log(`[ProtoScanner] Auto-assigned: ${bindings.filter(b => !existing.has(b.key)).length}`);
-  console.log(`[ProtoScanner] Preserved: ${bindings.filter(b => existing.has(b.key)).length}`);
+  bindings.forEach(b => console.log(`  ${b.key} = ${formatHex(b.value)} -> ${b.messageName}`));
 }
 
 // Run

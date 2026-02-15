@@ -2,6 +2,22 @@
   "nested": {
     "netdemomsg": {
       "nested": {
+        "TextRequest": {
+          "fields": {
+            "text": {
+              "type": "string",
+              "id": 1
+            }
+          }
+        },
+        "TextResponse": {
+          "fields": {
+            "text": {
+              "type": "string",
+              "id": 1
+            }
+          }
+        },
         "ClickCoordinateRequest": {
           "fields": {
             "x": {
@@ -17,6 +33,22 @@
         "ClickCoordinateResponse": {
           "fields": {
             "ret": {
+              "type": "int32",
+              "id": 1
+            }
+          }
+        },
+        "MultiplyRequest": {
+          "fields": {
+            "value": {
+              "type": "int32",
+              "id": 1
+            }
+          }
+        },
+        "MultiplyResponse": {
+          "fields": {
+            "result": {
               "type": "int32",
               "id": 1
             }

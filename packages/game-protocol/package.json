@@ -16,7 +16,9 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "scan": "node --import tsx scripts/scan-proto.ts",
-    "build": "tsc && tsc -p tsconfig.cjs.json && echo '{\"type\":\"commonjs\"}' > dist/cjs/package.json",
+    "gen-proto-json": "node --import tsx scripts/gen-proto-json.ts",
+    "codegen": "pnpm scan && pnpm gen-proto-json",
+    "build": "pnpm codegen && tsc && tsc -p tsconfig.cjs.json && echo '{\"type\":\"commonjs\"}' > dist/cjs/package.json",
     "dev": "tsc --watch",
     "prepublishOnly": "pnpm build"
   },

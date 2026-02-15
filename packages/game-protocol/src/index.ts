@@ -7,3 +7,6 @@ export * from './message-sender.js';
 export * from './message-receiver.js';
 export * from './protocol-registry.js';
 export { GameProtocolCodec } from './game-protocol-codec.js';
+export * from './service-ids.js';
+export * from './cmd-utils.js';
+export { msgCmdToMessageName } from './msg-cmd-map.js';

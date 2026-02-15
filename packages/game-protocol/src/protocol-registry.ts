@@ -9,6 +9,7 @@
 
 import protobuf from 'protobufjs';
 import { WsMsgCmd } from './msg-types.js';
+import { msgCmdToMessageName } from './msg-cmd-map.js';
 
 /**
  * Message binding information
@@ -44,7 +45,7 @@ export interface ProtocolBindingConfig {
   protoDefinition?: any;
   /** Custom msgCmd assignments (msgCmd -> messageName) */
   customTypes?: Record<string, string>;
-  /** MsgCmd start value for auto-assignment (default: 0x0100) */
+  /** MsgCmd start value for auto-assignment (default: max(WsMsgCmd) + 1) */
   autoMsgCmdStart?: number;
 }
 
@@ -58,11 +59,20 @@ interface RegistryState {
   nextAutoMsgCmd: number;
 }
 
+/**
+ * Compute the default auto-assignment start from existing WsMsgCmd values.
+ */
+function getDefaultAutoMsgCmdStart(): number {
+  const values = Object.values(WsMsgCmd) as number[];
+  if (values.length === 0) return 0x0100;
+  return Math.max(...values) + 1;
+}
+
 const state: RegistryState = {
   bindings: new Map(),
   msgCmdToName: new Map(),
   protoRoot: null,
-  nextAutoMsgCmd: 0x0100,  // Start from 0x0100 for auto-assigned types
+  nextAutoMsgCmd: getDefaultAutoMsgCmdStart(),
 };
 
 /**
@@ -83,7 +93,7 @@ export function initializeProtocolRegistry(config: ProtocolBindingConfig = {}): 
     protoPath,
     protoDefinition,
     customTypes = {},
-    autoMsgCmdStart = 0x0100,
+    autoMsgCmdStart = getDefaultAutoMsgCmdStart(),
   } = config;
 
   // Reset state
