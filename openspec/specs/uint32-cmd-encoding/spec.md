@@ -39,6 +39,7 @@
 |----|------|------|
 | SYSTEM | 0x00 | 系统/内部消息 |
 | LOBBY | 0x01 | Lobby 服务 |
+| ROOM | 0x02 | Room 服务 |
 
 ### Requirement: ProtocolType 常量
 
