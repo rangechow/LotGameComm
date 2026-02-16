@@ -3,12 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "pnpm --filter @rangechow/game-events build && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && pnpm --filter @rangechow/auth build && pnpm --filter @rangechow/network build",
+    "build": "pnpm --filter @rangechow/game-events build && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && pnpm --filter @rangechow/auth build && pnpm --filter @rangechow/network build && pnpm --filter @rangechow/game-config build",
     "build:proto": "pnpm --filter @rangechow/game-protocol scan && pnpm --filter @rangechow/game-protocol build && pnpm --filter @rangechow/protocol build && rm -rf ../NetDemo/temp/programming/packer-driver",
     "build:protocol": "pnpm --filter @rangechow/protocol build",
     "build:game-protocol": "pnpm --filter @rangechow/game-protocol build",
     "build:network": "pnpm --filter @rangechow/network build",
     "build:auth": "pnpm --filter @rangechow/auth build",
+    "build:config": "pnpm --filter @rangechow/game-config build",
+    "sync:config": "pnpm --filter @rangechow/game-config sync",
+    "sync:config:back": "pnpm --filter @rangechow/game-config sync:back",
     "build:all": "pnpm -r build",
     "clean": "pnpm -r clean"
   },

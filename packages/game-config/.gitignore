@@ -1,0 +1,11 @@
+# 构建产物
+dist/
+
+# data/ 目录由 sync 脚本从 config 源目录拷贝而来，无需提交
+data/
+
+# 自动生成的类型文件，由 gen-types.ts 生成
+src/generated/
+
+# 依赖
+node_modules/

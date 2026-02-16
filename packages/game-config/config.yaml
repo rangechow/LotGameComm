@@ -1,0 +1,4 @@
+# game-config 包配置
+# 配置源目录路径（相对于本包根目录的路径）
+# 注意：game-shared 是 workspace 的符号链接，实际物理路径在 workspace 的同级目录
+sourceDir: "../../../workspace/config"
