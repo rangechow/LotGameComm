@@ -24,9 +24,17 @@ function getDataDir(): string {
 
   let dir = __dirname;
   while (dir !== path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) {
-      _dataDirCache = path.join(dir, 'data');
-      return _dataDirCache;
+    const pkgPath = path.join(dir, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      // 跳过 dist/cjs 等子目录中仅含 {"type":"commonjs"} 的标记文件，
+      // 只认包含 "name" 字段的真正包根 package.json
+      try {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+        if (pkg.name) {
+          _dataDirCache = path.join(dir, 'data');
+          return _dataDirCache;
+        }
+      } catch { /* 解析失败则跳过 */ }
     }
     dir = path.dirname(dir);
   }
