@@ -19,4 +19,5 @@
  */
 
 export { loadConfig, reloadAll, preloadConfigs } from './config-loader.js';
+export { buildTableMap } from './table-map.js';
 export * from './generated/index.js';
