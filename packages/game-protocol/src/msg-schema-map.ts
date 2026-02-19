@@ -6,8 +6,15 @@ import type { DescMessage } from '@bufbuild/protobuf';
 import {
   ClickCoordinateRequestSchema,
   ClickCoordinateResponseSchema,
+  HeartbeatRequestSchema,
+  HeartbeatResponseSchema,
+  LoginRequestSchema,
+  LoginResponseSchema,
+  LogoutRequestSchema,
+  LogoutResponseSchema,
   MultiplyRequestSchema,
   MultiplyResponseSchema,
+  PlayerInfoSchema,
   TextRequestSchema,
   TextResponseSchema,
 } from './proto/generated/apps/netdemo/client-server/messages_pb.js';
@@ -15,8 +22,15 @@ import {
 export type {
   ClickCoordinateRequest,
   ClickCoordinateResponse,
+  HeartbeatRequest,
+  HeartbeatResponse,
+  LoginRequest,
+  LoginResponse,
+  LogoutRequest,
+  LogoutResponse,
   MultiplyRequest,
   MultiplyResponse,
+  PlayerInfo,
   TextRequest,
   TextResponse,
 } from './proto/generated/apps/netdemo/client-server/messages_pb.js';
@@ -28,8 +42,15 @@ export type {
 export const msgSchemaMap: Record<string, DescMessage> = {
   'ClickCoordinateRequest': ClickCoordinateRequestSchema,
   'ClickCoordinateResponse': ClickCoordinateResponseSchema,
+  'HeartbeatRequest': HeartbeatRequestSchema,
+  'HeartbeatResponse': HeartbeatResponseSchema,
+  'LoginRequest': LoginRequestSchema,
+  'LoginResponse': LoginResponseSchema,
+  'LogoutRequest': LogoutRequestSchema,
+  'LogoutResponse': LogoutResponseSchema,
   'MultiplyRequest': MultiplyRequestSchema,
   'MultiplyResponse': MultiplyResponseSchema,
+  'PlayerInfo': PlayerInfoSchema,
   'TextRequest': TextRequestSchema,
   'TextResponse': TextResponseSchema,
 };

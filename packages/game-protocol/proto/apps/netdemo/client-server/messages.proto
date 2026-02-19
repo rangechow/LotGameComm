@@ -25,3 +25,39 @@ message MultiplyRequest {
 message MultiplyResponse {
   int32 result = 1;
 }
+
+// --- 玩家基础信息（面向客户端的轻量结构） ---
+
+message PlayerInfo {
+  int64 uid = 1;
+}
+
+// --- 登录 ---
+
+message LoginRequest {
+  int64 uid = 1;
+}
+
+message LoginResponse {
+  int32 ret = 1;
+  int64 server_time = 2;
+  PlayerInfo player = 3;
+}
+
+// --- 心跳 ---
+
+message HeartbeatRequest {
+}
+
+message HeartbeatResponse {
+  int64 server_time = 1;
+}
+
+// --- 登出 ---
+
+message LogoutRequest {
+}
+
+message LogoutResponse {
+  int32 ret = 1;
+}

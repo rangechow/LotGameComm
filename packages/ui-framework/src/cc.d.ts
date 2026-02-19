@@ -6,6 +6,9 @@
 declare module 'cc' {
     // ─── Core ──────────────────────────────────────────────
 
+    /** Returns true if the given object (Node, Component, etc.) has not been destroyed. */
+    export function isValid(value: any, strictMode?: boolean): boolean;
+
     export class Node {
         name: string;
         parent: Node | null;

@@ -1,4 +1,4 @@
-import { Node, UITransform, UIOpacity, Widget, Sprite, Color, BlockInputEvents } from 'cc';
+import { Node, UITransform, UIOpacity, Widget, Sprite, Color, BlockInputEvents, isValid } from 'cc';
 import { EventEmitter } from '@rangechow/game-events';
 import {
     ViewType,
@@ -320,8 +320,10 @@ export class UIManager {
         while (this.pageStack.length > 0) {
             const item = this.pageStack.pop()!;
             item.view.__doClose();
-            item.view.node.removeFromParent();
-            item.view.node.destroy();
+            if (isValid(item.view.node)) {
+                item.view.node.removeFromParent();
+                item.view.node.destroy();
+            }
             this.releasePrefab(item.viewId);
         }
     }
@@ -587,10 +589,12 @@ export class UIManager {
         if (this.currentPopup) {
             const { view, maskNode, reject } = this.currentPopup;
             view.__doClose();
-            view.node.removeFromParent();
-            view.node.destroy();
+            if (isValid(view.node)) {
+                view.node.removeFromParent();
+                view.node.destroy();
+            }
             this.releasePrefab(view.viewId);
-            if (maskNode) {
+            if (maskNode && isValid(maskNode)) {
                 maskNode.removeFromParent();
                 maskNode.destroy();
             }

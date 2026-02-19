@@ -1,4 +1,4 @@
-import type { IStorageAdapter } from '../types';
+import type { IStorageAdapter } from '../types.js';
 
 /**
  * Web 浏览器 localStorage 适配器

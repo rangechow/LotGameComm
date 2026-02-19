@@ -1,7 +1,7 @@
-import type { IStorageAdapter } from '../types';
-import { WebAdapter } from './web-adapter';
-import { WxAdapter } from './wx-adapter';
-import { MemoryAdapter } from './memory-adapter';
+import type { IStorageAdapter } from '../types.js';
+import { WebAdapter } from './web-adapter.js';
+import { WxAdapter } from './wx-adapter.js';
+import { MemoryAdapter } from './memory-adapter.js';
 
 export { WebAdapter, WxAdapter, MemoryAdapter };
 

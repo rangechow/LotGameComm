@@ -1,4 +1,4 @@
-import type { MigrationDef } from './types';
+import type { MigrationDef } from './types.js';
 
 /**
  * 版本迁移管理器

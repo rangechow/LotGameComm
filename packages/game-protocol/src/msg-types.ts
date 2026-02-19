@@ -6,10 +6,17 @@
 export const WsMsgCmd = {
   CLICK_COORDINATE_REQ        : 0x01100000,  // ClickCoordinateRequest
   CLICK_COORDINATE_RESP       : 0x01100001,  // ClickCoordinateResponse
-  MULTIPLY_REQ                : 0x01100002,  // MultiplyRequest
-  MULTIPLY_RESP               : 0x01100003,  // MultiplyResponse
-  TEXT_REQ                    : 0x01100004,  // TextRequest
-  TEXT_RESP                   : 0x01100005,  // TextResponse
+  HEARTBEAT_REQ               : 0x01100002,  // HeartbeatRequest
+  HEARTBEAT_RESP              : 0x01100003,  // HeartbeatResponse
+  LOGIN_REQ                   : 0x01100004,  // LoginRequest
+  LOGIN_RESP                  : 0x01100005,  // LoginResponse
+  LOGOUT_REQ                  : 0x01100006,  // LogoutRequest
+  LOGOUT_RESP                 : 0x01100007,  // LogoutResponse
+  MULTIPLY_REQ                : 0x01100008,  // MultiplyRequest
+  MULTIPLY_RESP               : 0x01100009,  // MultiplyResponse
+  PLAYER_INFO                 : 0x0110000a,  // PlayerInfo
+  TEXT_REQ                    : 0x0110000b,  // TextRequest
+  TEXT_RESP                   : 0x0110000c,  // TextResponse
 } as const;
 
 export type WsMsgCmdValue = (typeof WsMsgCmd)[keyof typeof WsMsgCmd];

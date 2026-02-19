@@ -8,14 +8,14 @@ export type {
   MigrationDef,
   ErrorPolicy,
   SetOptions,
-} from './types';
+} from './types.js';
 
 // Adapters
-export { WebAdapter, WxAdapter, MemoryAdapter, createDefaultAdapter } from './adapters';
+export { WebAdapter, WxAdapter, MemoryAdapter, createDefaultAdapter } from './adapters/index.js';
 
 // Core
-export { StorageManager } from './storage-manager';
+export { StorageManager } from './storage-manager.js';
 
 // Internal (for advanced use)
-export { VersioningManager } from './versioning';
-export { QuotaManager } from './quota';
+export { VersioningManager } from './versioning.js';
+export { QuotaManager } from './quota.js';

@@ -1,4 +1,4 @@
-import type { IStorageAdapter, QuotaConfig, QuotaStatus, StorageEntry } from './types';
+import type { IStorageAdapter, QuotaConfig, QuotaStatus, StorageEntry } from './types.js';
 
 const DEFAULT_HIGH_WATER_MARK = 0.9;
 const DEFAULT_EVICTION_POLICY = 'lru' as const;

@@ -1,4 +1,4 @@
-import { Node, UITransform, Widget } from 'cc';
+import { Node, UITransform, Widget, isValid } from 'cc';
 import { UILayerType } from '../types.js';
 
 /**
@@ -103,12 +103,12 @@ export class LayerManager {
      * 销毁层级结构
      */
     destroy(): void {
-        if (this.uiRoot) {
+        if (this.uiRoot && isValid(this.uiRoot)) {
             this.uiRoot.destroyAllChildren();
             this.uiRoot.removeFromParent();
             this.uiRoot.destroy();
-            this.uiRoot = null;
         }
+        this.uiRoot = null;
         this.layers.clear();
     }
 }

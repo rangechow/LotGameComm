@@ -17,6 +17,15 @@
 - **THEN** `msgCmdToMessageName[0x01100000]` SHALL 为 `'ClickCoordinateRequest'`
 - **AND** `msgCmdToMessageName[0x01100001]` SHALL 为 `'ClickCoordinateResponse'`
 
+#### Scenario: 映射表内容（含登录/心跳/登出消息）
+- **WHEN** proto 文件包含 LoginRequest (cmd=0x01100006) 和 LoginResponse (cmd=0x01100007)
+- **THEN** `msgCmdToMessageName[0x01100006]` SHALL 为 `'LoginRequest'`
+- **AND** `msgCmdToMessageName[0x01100007]` SHALL 为 `'LoginResponse'`
+- **AND** `msgCmdToMessageName[0x01100008]` SHALL 为 `'HeartbeatRequest'`
+- **AND** `msgCmdToMessageName[0x01100009]` SHALL 为 `'HeartbeatResponse'`
+- **AND** `msgCmdToMessageName[0x0110000a]` SHALL 为 `'LogoutRequest'`
+- **AND** `msgCmdToMessageName[0x0110000b]` SHALL 为 `'LogoutResponse'`
+
 ### Requirement: 服务端使用映射表
 
 easy_server 的 `getMessageNameFromMsgType` SHALL 使用从 game-shared 导入的 `msgCmdToMessageName` 查找客户端-服务端消息名称。

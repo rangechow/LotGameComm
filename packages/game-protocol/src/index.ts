@@ -19,6 +19,13 @@ export {
   ClickCoordinateResponseSchema,
   MultiplyRequestSchema,
   MultiplyResponseSchema,
+  PlayerInfoSchema,
+  LoginRequestSchema,
+  LoginResponseSchema,
+  HeartbeatRequestSchema,
+  HeartbeatResponseSchema,
+  LogoutRequestSchema,
+  LogoutResponseSchema,
 } from './proto/generated/apps/netdemo/client-server/messages_pb.js';
 
 export type {
@@ -28,6 +35,13 @@ export type {
   ClickCoordinateResponse,
   MultiplyRequest,
   MultiplyResponse,
+  PlayerInfo,
+  LoginRequest,
+  LoginResponse,
+  HeartbeatRequest,
+  HeartbeatResponse,
+  LogoutRequest,
+  LogoutResponse,
 } from './proto/generated/apps/netdemo/client-server/messages_pb.js';
 
 // Re-export protobuf-es 核心工具函数（方便使用者不必额外依赖 @bufbuild/protobuf）

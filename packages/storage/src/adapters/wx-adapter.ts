@@ -1,4 +1,4 @@
-import type { IStorageAdapter } from '../types';
+import type { IStorageAdapter } from '../types.js';
 
 declare const wx: {
   getStorageSync(key: string): any;

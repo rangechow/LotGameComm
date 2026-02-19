@@ -1,4 +1,4 @@
-import type { IStorageAdapter } from '../types';
+import type { IStorageAdapter } from '../types.js';
 
 /**
  * 内存存储适配器，用于单元测试和无持久化场景

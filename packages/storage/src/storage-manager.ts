@@ -6,10 +6,10 @@ import type {
   QuotaStatus,
   MigrationDef,
   SetOptions,
-} from './types';
-import { createDefaultAdapter, MemoryAdapter } from './adapters';
-import { VersioningManager } from './versioning';
-import { QuotaManager } from './quota';
+} from './types.js';
+import { createDefaultAdapter, MemoryAdapter } from './adapters/index.js';
+import { VersioningManager } from './versioning.js';
+import { QuotaManager } from './quota.js';
 
 /**
  * 存储管理器
